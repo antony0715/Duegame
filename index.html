@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>字裡行間</title>
+<meta name="claude:search" content="給繁體中文母語者的英文寫作教練。貼上句子可取得文法、用字、時態批改與改寫，或邊打邊看即時提示。版面像紅筆批改的作文稿紙。">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=EB+Garamond&family=IM+Fell+English&family=Libre+Baskerville&family=Pinyon+Script&family=Playfair+Display&family=Special+Elite&family=UnifrakturMaguntia&family=Caveat&family=Courier+Prime&family=LXGW+WenKai+TC&family=Noto+Sans+TC&family=Noto+Serif+TC:wght@400;600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cardo&family=Dancing+Script&family=Homemade+Apple&family=La+Belle+Aurore&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cactus+Classical+Serif&family=Iansui&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9ece4;--card:#fbfbf6;--ink:#2d3833;--mute:#667169;--rule:#d3dace;--g:#a8453a;--d:#3f627d;--t:#80601c;--ok:#4a6b55;--font:'Source Serif 4','Noto Serif TC',serif;--fs:1.12rem;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#181e1c;--card:#222a27;--ink:#e3e8e0;--mute:#9aa69e;--rule:#37433d;--g:#e5897d;--d:#93b8d4;--t:#d9b56a;--ok:#93bf9f}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.6 'Source Serif 4','Noto Serif TC',serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+main{max-width:600px;margin:auto;padding:12px 16px 48px}
+.brand{display:flex;align-items:center;gap:10px}
+.seal{width:34px;height:34px;display:grid;place-items:center;background:var(--g);color:var(--card);border-radius:4px;transform:rotate(-4deg)}
+h1{margin:0;font-size:1.15rem;letter-spacing:.25em}
+button,select,input{font-family:inherit;color:var(--ink)}
+button{font-size:.95rem;cursor:pointer;background:none;border:0;padding:6px 14px}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--d)}
+#set,#full,#tools button{border:1px solid var(--rule);border-radius:99px;background:var(--card)}
+#set{margin-left:auto}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:12px;padding:4px;background:var(--rule);border-radius:99px}
+.tabs button{border-radius:99px;letter-spacing:.2em}
+.tabs [aria-pressed=true]{background:var(--card);color:var(--g)}
+#panel{background:var(--card);margin-top:10px;padding:8px 14px 12px;border-radius:12px}
+#panel label{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:5px 0}
+#panel input{width:60%;accent-color:var(--g)}
+select{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:4px}
+#full{display:block;margin:6px auto 0}
+#list{margin-top:10px}
+.topic{display:block;width:100%;text-align:left;background:var(--card);border-radius:10px;margin-top:6px;padding:8px 14px}
+.topic small{display:block;color:var(--mute);font-family:var(--font)}
+#more{display:block;margin-left:auto;color:var(--mute);font-size:.85rem}
+#picked{display:flex;align-items:center;gap:8px;margin-top:10px;padding:4px 4px 4px 12px;background:var(--card);border-left:3px solid var(--g);border-radius:6px;font-size:.85rem;line-height:1.4}
+#picked span{flex:1}
+#bar{margin-top:10px;padding:8px 12px;background:var(--card);border:1px solid var(--rule);border-left:4px solid var(--mute);border-radius:10px;max-height:40vh;overflow:auto;font-size:.9rem}
+textarea{display:block;width:100%;margin-top:10px;min-height:calc(var(--lh,36px)*7);border:1px solid var(--rule);border-radius:12px;padding:0 16px;font:var(--fs)/var(--lh,36px) var(--font);color:var(--ink);caret-color:var(--g);resize:vertical;background:repeating-linear-gradient(transparent 0 calc(var(--lh,36px) - 1px),var(--rule) 0 var(--lh,36px)) local,var(--card)}
+textarea:focus{outline:0;border-color:var(--d)}
+#tools{display:flex;justify-content:center;gap:10px;margin-top:12px}
+body:not(.writing) #close{display:none}
+h2{font-size:.85rem;color:var(--mute);margin:20px 0 4px;letter-spacing:.15em}
+p{margin:2px 0}
+.en{font-size:1.02rem;line-height:1.5;overflow-wrap:anywhere}
+.item{margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)}
+.tag{display:inline-block;font-size:.75rem;padding:0 8px;border:1px solid;border-radius:99px}
+.文法{color:var(--g)}.用字{color:var(--d)}.時態{color:var(--t)}
+del{color:var(--mute);text-decoration-color:var(--g)}
+.why{color:var(--mute);font-size:.82rem}
+details{margin-top:32px;color:var(--mute);font-size:.9rem}summary{cursor:pointer}
+details input{width:100%;padding:8px 0;font-size:1rem;background:none;border:0;border-bottom:1px solid var(--rule)}
+body.writing{overflow:hidden}
+body.writing main{position:fixed;left:0;right:0;top:var(--top,0px);height:var(--vh,100%);display:flex;flex-direction:column;gap:8px;padding:max(8px,env(safe-area-inset-top,0px)) 12px 8px;background:var(--bg);z-index:20}
+body.writing main>:is(header,#list,#more,#out,details){display:none}
+body.writing main>*{margin-top:0;margin-bottom:0;flex:none}
+body.writing #bar{height:30%}
+body.writing textarea{flex:1;min-height:0;resize:none}
+#out{overflow-wrap:anywhere}
+#stats{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:8px;font-size:.85rem;color:var(--mute)}
+#stats span{margin-right:auto}
+#stats button{font-size:.85rem;padding:2px 8px;color:var(--mute)}
+#sheet{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:8px 12px;margin-top:10px;overflow:auto}
+#sheet button{font-size:.9rem;padding:3px 10px;margin:3px;border:1px solid var(--rule);border-radius:99px}
+body.writing #sheet{height:38%}
+body.writing.sheeting #bar{display:none}
+#theme{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:6px 0}
+#theme button{font-size:.75rem;padding:5px 0;border-radius:10px}
+#theme button::before{content:"";display:block;width:30px;height:30px;margin:0 auto 2px;border-radius:50%;background:linear-gradient(135deg,var(--a) 55%,var(--b) 55%);border:1px solid var(--rule)}
+#theme [aria-pressed=true]{background:var(--bg);box-shadow:inset 0 0 0 1px var(--g)}
+#tools{flex-wrap:wrap}
+#card{position:fixed;inset:0;z-index:30;overflow:auto;background:#000c;padding:max(16px,env(safe-area-inset-top,0px)) 16px 24px;text-align:center}
+#card .acts{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#card :is(button,a){background:var(--card);color:var(--ink);border-radius:99px;padding:6px 16px;text-decoration:none;font-size:.95rem}
+#card img{max-width:min(100%,480px);border-radius:6px}
+textarea[data-paper="格子"]{background:linear-gradient(var(--rule) 1px,transparent 1px) local,linear-gradient(90deg,var(--rule) 1px,transparent 1px) local,var(--card);background-size:calc(var(--lh)/2) calc(var(--lh)/2)}
+textarea[data-paper="點點"]{background:radial-gradient(var(--rule) 1.5px,transparent 2px) local,var(--card);background-size:calc(var(--lh)/2) calc(var(--lh)/2)}
+textarea[data-paper="空白"]{background:var(--card)}
+#card .opts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:480px;margin:0 auto 10px;padding:10px;background:var(--card);border-radius:12px;font-size:.85rem}
+#card label{display:flex;align-items:center;gap:4px}
+#card .opts input:not([type=checkbox]){width:9em;background:none;border:0;border-bottom:1px solid var(--rule)}
+#pages img{display:block;margin:14px auto 8px}
+#pages a{display:inline-block}
+#music{margin-left:auto;border:1px solid var(--rule);border-radius:99px;font-size:.9rem;padding:3px 14px}
+#set{margin-left:0}
+#music[aria-pressed=true]{color:var(--g);border-color:var(--g)}
+#panel{max-height:60vh;overflow:auto}
+#ptabs{display:flex;justify-content:center;gap:20px;border-bottom:1px solid var(--rule);margin-bottom:6px}
+#ptabs [aria-pressed=true]{color:var(--g);box-shadow:inset 0 -2px var(--g)}
+#fonts{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px}
+#fonts button{flex:none;min-width:88px;border:1px solid var(--rule);border-radius:10px;padding:4px 10px;font-size:1.2rem;line-height:1.5}
+#fonts small{display:block;font:.68rem 'Noto Serif TC',serif;color:var(--mute)}
+#fonts [aria-pressed=true]{border-color:var(--g);background:var(--bg)}
+main{padding-bottom:0}
+.tabs{max-width:240px;margin:10px auto 0;padding:3px}.tabs button{padding:3px 10px;font-size:.9rem}
+#topics{margin-top:10px}#topics summary{text-align:center}
+#dock{position:sticky;bottom:0;z-index:6;background:var(--bg);padding:8px 0 10px;margin-top:10px}
+#tools{margin:0;flex-wrap:nowrap}#tools #go{flex:1;background:var(--ink);color:var(--card);border-color:var(--ink)}
+#menu{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px;margin-bottom:8px;background:var(--card);border:1px solid var(--rule);border-radius:14px}
+#menu button{font-size:.85rem;padding:8px 2px;border-radius:8px;background:var(--bg)}
+#sheet{margin:0 0 8px;max-height:45vh}
+#sheet details{margin:0;color:var(--ink)}#sheet summary{padding:6px 0;border-bottom:1px dashed var(--rule)}
+body.writing #sheet{height:auto;max-height:calc(var(--vh)*.4)}
+body.writing #dock{position:static;padding:0}
+#works{position:fixed;inset:0;z-index:30;overflow:auto;background:var(--bg);padding:max(16px,env(safe-area-inset-top,0px)) 16px 32px}
+#works>*{max-width:600px;margin-left:auto;margin-right:auto}
+#works .acts{display:flex;gap:8px}
+#works button,#works label{border:1px solid var(--rule);border-radius:99px;background:var(--card);padding:4px 14px;font-size:.9rem;cursor:pointer}
+#works article{margin-top:12px;background:var(--card);border-radius:12px;padding:12px 14px}
+#works article button{margin-right:8px}
+h3{margin:0;font-size:1rem}
+textarea{min-height:calc(var(--lh,36px)*11)}
+#tools{justify-content:space-around;align-items:center;gap:4px;margin-top:14px;padding:4px 10px;background:var(--card);border:1px solid var(--rule);border-radius:99px;box-shadow:0 8px 24px -14px #0006}
+#tools button{display:flex;flex-direction:column;align-items:center;gap:1px;border:0;background:none;padding:4px 16px;font-size:.7rem;color:var(--mute)}
+#tools svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#tools #go{flex:none;justify-content:center;width:62px;height:62px;margin-top:-22px;padding:0;border-radius:50%;border:4px solid var(--bg);background:var(--g);color:var(--card);font:600 1rem 'Noto Serif TC',serif;letter-spacing:.1em}
+body:not(.writing) #close{display:none}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><span class="seal">改</span><h1>字裡行間</h1><button id="music" aria-pressed="false">琴聲</button><button id="set" aria-expanded="false">設定</button></div>
+<div id="panel" hidden>
+<nav id="ptabs"><button data-t="look" aria-pressed="true">外觀</button><button data-t="write">寫作</button><button data-t="music">琴聲</button></nav>
+<section data-p="look">
+<div id="fonts"></div><select id="font" hidden></select>
+<label>字大小<input id="size" type="range" min="85" max="160" step="5"></label>
+<label>紙張<select id="paper"><option>橫線</option><option>格子</option><option>點點</option><option>空白</option></select></label>
+<div id="theme"></div>
+</section>
+<section data-p="write" hidden>
+<label>即時檢查<select id="auto"><option>自動</option><option>手動</option></select></label>
+<label>目標字數<select id="goal"><option>不顯示</option><option>120</option><option>150</option><option>200</option></select></label>
+<label>寫作限時<select id="limit"><option>不限時</option><option>20 分鐘</option><option>30 分鐘</option><option>40 分鐘</option></select></label>
+<label>複製內容<select id="copymode"><option>含提示詞</option><option>只複製作文</option></select></label>
+<button id="full">全螢幕</button>
+</section>
+<section data-p="music" hidden>
+<label>曲風<select id="mood"><option>晨光</option><option>雨夜</option><option>午後</option></select></label>
+<label>音量<input id="vol" type="range" min="0" max="100"></label>
+</section>
+</div>
+<div class="tabs"><button id="mGrade" aria-pressed="true">批改</button><button id="mLive" aria-pressed="false">即時</button></div>
+</header>
+<div id="list"></div>
+<button id="more">換一批主題</button>
+<div id="picked" hidden><span id="pickedText"></span><button id="change">更換</button></div>
+<div id="bar" role="status" hidden></div>
+<textarea id="text" maxlength="1500" lang="en" aria-label="英文句子或短段落" placeholder="Write here..."></textarea>
+<div id="stats"><span id="words"></span><button id="timer"></button><button id="reset">歸零</button><button id="tips">小抄</button><button id="clear">清除</button></div>
+<div id="sheet" hidden></div>
+<div id="tools"><button id="close">收起</button><button id="go" disabled>連線中…</button><button id="copy">複製給 AI</button><button id="export">做成圖片</button></div>
+<div id="out" aria-live="polite"></div>
+</main>
+<div id="card" hidden><div class="opts" id="opts"></div><div class="acts"><button id="all">全部下載</button><button id="shut">關閉</button></div><div id="pages"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const GRADE="grade",LIVE="live";
+let sample=null,mode="grade",on=false,timer,ctl,seq=0,pending="",done="",doneRes=null,cool=0;
+
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+const wrap=s=>"\n<student>"+s+"</student>";
+const errText=e=>e?.code==="rate_limited"?"使用太頻繁，請一分鐘後再試。":"連線失敗，請確認網路後再試。";
+
+function issue(i){
+  const d=el("div","","item"),line=el("p","","en"),type=["文法","用字","時態"].includes(i.type)?i.type:"文法";
+  line.append(el("del",i.from)," → ",el("strong",i.to));
+  d.append(el("span",type,"tag "+type),line,el("p",i.why,"why"));return d;
+}
+function stop(){clearTimeout(timer);ctl?.abort();seq++;pending=""}
+function button(){
+  const g=$("go");g.disabled=!sample;
+  g.textContent=!sample?"無法使用":mode==="grade"?"批改":cfg.auto==="手動"?"檢查":on?"暫停":"開啟";
+}
+function bar(status,color,nodes=[]){
+  const b=$("bar");b.style.borderColor=`var(${color})`;
+  const s=el("strong","狀態："+status);s.style.color=`var(${color})`;
+  b.replaceChildren(s,...nodes);
+}
+function hint(r){
+  const list=(r.issues||[]).slice(0,2),warn=r.status==="留意"||list.length;
+  if(r.status==="等待完成")return bar("等待完成","--mute");
+  const nodes=list.map(issue);
+  if(r.fix)nodes.push(el("p","微調："+r.fix,"en"));
+  bar(warn?"留意":"正常",warn?"--g":"--ok",nodes);
+}
+
+async function grade(){
+  const t=$("text").value.trim(),out=$("out");
+  if(!t){out.replaceChildren(el("p","請先輸入英文句子。"));return}
+  stop();const my=seq;ctl=new AbortController();
+  $("go").disabled=true;out.replaceChildren(el("p","批改中…"));out.scrollIntoView({behavior:"smooth"});
+  try{
+    const r=await sample.json(GRADE+(topic?"\n寫作題目："+topic:"")+wrap(t),{signal:ctl.signal,cache:false});
+    if(my!==seq)return;
+    const n=[],sec=(h,body)=>n.push(el("h2",h),...body);
+    sec("一句總評",[el("p",r.summary)]);
+    if(r.ambiguity)sec("歧義提醒",[el("p",r.ambiguity)]);
+    sec("逐項診斷",r.issues?.length?r.issues.map(issue):[el("p","無明顯硬傷")]);
+    if(r.spoken)sec("自然口語版",[el("p",r.spoken,"en")]);
+    if(r.formal)sec("高分作文版",[el("p",r.formal,"en")]);
+    if(r.habit)sec("下次留意",[el("p",r.habit)]);
+    out.replaceChildren(...n);
+  }catch(e){if(my===seq)out.replaceChildren(el("p",errText(e)))}
+  finally{if(my===seq)button()}
+}
+
+// 只送寫完的句子，寫到一半不耗額度
+function target(t){
+  const parts=t.match(/[^.!?]+[.!?]+["'”’)]*/g);
+  return parts?{s:parts.at(-1).trim(),wait:1500}:null;
+}
+function typed(){
+  if(mode!=="live"||!on||cfg.auto==="手動")return;
+  clearTimeout(timer);
+  const g=target($("text").value.trim());
+  if(g&&g.s===pending)return;
+  stop();
+  if(!g)return bar("等待完成","--mute");
+  if(g.s===done)return hint(doneRes);
+  bar("等待完成","--mute");
+  timer=setTimeout(()=>check(g.s),Math.max(g.wait,cool-Date.now()));
+}
+async function check(s){
+  const my=++seq;pending=s;ctl=new AbortController();
+  bar("檢查中","--d");
+  try{
+    const r=await sample.json(LIVE+wrap(s),{signal:ctl.signal,cache:false});
+    if(my!==seq)return;
+    done=s;doneRes=r;hint(r);
+  }catch(e){
+    if(my!==seq)return;
+    if(e?.code==="rate_limited")cool=Date.now()+30000;
+    
+    bar("暫停","--t",[el("p",errText(e))]);
+  }finally{if(my===seq)pending=""}
+}
+
+function setMode(m){
+  stop();mode=m;on=m==="live";done="";
+  $("mGrade").setAttribute("aria-pressed",m==="grade");
+  $("mLive").setAttribute("aria-pressed",m==="live");
+  $("bar").hidden=m!=="live";$("out").replaceChildren();
+  if(m==="live")bar("等待完成","--mute");
+  button();typed();
+}
+$("mGrade").onclick=()=>setMode("grade");
+$("mLive").onclick=()=>setMode("live");
+$("text").oninput=typed;
+$("go").onclick=()=>{
+  if(mode==="grade"){write(false);return grade()}
+  if(cfg.auto==="手動"){const q=($("text").value.match(/[^.!?]+[.!?]*["'”’)]*/g)||[]).map(x=>x.trim()).filter(Boolean).at(-1);if(q){stop();check(q)}return}
+  on=!on;button();
+  if(on){done="";bar("等待完成","--mute");typed()}else{stop();bar("等待完成","--mute",[el("p","提示已暫停。")])}
+};
+try{localStorage.removeItem("coach-gemini-key");localStorage.removeItem("coach-count")}catch{}
+async function call(url,opt){
+  const res=await fetch(url,opt);
+  if(!res.ok)throw{code:res.status===429?"rate_limited":"net"};
+  return res.json();
+}
+async function basic(text,signal){
+  const r=await call("https://api.languagetool.org/v2/check",{method:"POST",signal,body:new URLSearchParams({text,language:"en-US"})});
+  const ended=/[.!?]["'”’)]*$/.test(text);
+  r.matches=r.matches.filter(m=>m.rule.issueType!=="style"&&!/STYLE|REDUNDANCY|PLAIN_ENGLISH|WORDINESS/.test(m.rule.category.id)&&(mode!=="live"||ended||m.offset+m.length<text.length));
+  const label={TYPOS:"拼字可能有誤",CONFUSED_WORDS:"容易混淆的字",PUNCTUATION:"標點問題",CASING:"大小寫問題",GRAMMAR:"文法問題",STYLE:"寫法可再精簡"};
+  let fix=text;
+  [...r.matches].reverse().forEach(m=>{const v=m.replacements[0]?.value;if(v!==undefined)fix=fix.slice(0,m.offset)+v+fix.slice(m.offset+m.length)});
+  const issues=r.matches.map(m=>{
+    const cat=m.rule.category.id,v=m.replacements[0]?.value;
+    const type=/TENSE/.test(m.rule.id)||/\btense\b/i.test(m.message)?"時態":/TYPOS|CONFUSED|STYLE|REDUNDANCY|COLLOCATION|SEMANTICS/.test(cat)?"用字":"文法";
+    return{type,from:text.slice(m.offset,m.offset+m.length),to:v===undefined?"（請自行修改）":v||"（刪除）",why:(label[cat]||"建議檢查")+"："+m.message};
+  });
+  return{status:issues.length?"留意":"正常",issues,fix:issues.length?fix:"",summary:issues.length?`基本檢查找到 ${issues.length} 個可能的問題。`:"未發現問題（時態、中式英文較難抓到）。"};
+}
+const cache=new Map();
+sample={json:async(prompt,{signal})=>{
+  if(!cache.has(prompt))cache.set(prompt,await basic(prompt.split("<student>").pop().replace("</student>",""),signal));
+  return cache.get(prompt);
+}};
+const TOPICS=[["一個下雨的午後","A rainy afternoon"],["最想重過的一天","A day I want to live again"],["我的房間","My room"],["給十年後自己的信","A letter to myself in ten years"],["沒有手機的一天","A day without my phone"],["最喜歡的一家小店","My favorite little shop"],["想念的一道家常菜","A home-cooked dish I miss"],["深夜的便利商店","A convenience store at midnight"],["通勤路上的風景","Something I saw on the way"],["一次失敗教我的事","What a failure taught me"],["如果有一種超能力","If I had one superpower"],["想養的動物","The pet I would love to have"],["改變心情的一首歌","A song that changes my mood"],["社群媒體與友情","Social media and friendship"],["教室裡該不該用手機","Should phones be allowed in class?"],["理想的週末","My ideal weekend"],["捨不得丟的舊物","An old thing I cannot throw away"],["旅途中的陌生人","A stranger I met while traveling"]];
+let topic="";
+const ARGUE=[["學生該不該穿制服","Should students wear uniforms?"],["該不該用 AI 寫作業","Should students use AI for homework?"],["高中該不該晚一點上課","Should high schools start later?"],["社群媒體該不該設年齡限制","Should social media have an age limit?"],["大學學歷還重要嗎","Is a college degree still important?"],["一次性塑膠該不該禁用","Should single-use plastics be banned?"],["線上學習能取代教室嗎","Can online learning replace classrooms?"],["動物園該不該存在","Should zoos exist?"],["高中生該不該打工","Should high school students have part-time jobs?"],["行動支付該取代現金嗎","Should mobile payment replace cash?"],["假期作業有必要嗎","Is vacation homework necessary?"],["市區該不該限制汽車","Should cities limit private cars?"],["成績能代表能力嗎","Do grades reflect a person's ability?"],["網紅是好職業嗎","Is being an influencer a good career?"],["該不該發展核能","Should we develop nuclear power?"],["科技讓人更親近還是疏遠","Does technology bring people closer?"]];
+ARGUE.push(..."學校該教理財嗎|Should schools teach money management?;大眾運輸該免費嗎|Should public transportation be free?;電玩對青少年好嗎|Are video games good for teenagers?;校園該禁垃圾食物嗎|Should schools ban junk food?;住城市好還是鄉下好|Is it better to live in a city or the countryside?;服務時數該是畢業門檻嗎|Should volunteer work be required to graduate?;電子書會取代紙本書嗎|Will e-books replace printed books?;熱門景點該限制遊客嗎|Should popular sites limit visitors?;競爭對學生是好事嗎|Is competition good for students?;寵物該能搭大眾運輸嗎|Should pets be allowed on public transport?;現在還需要練手寫字嗎|Is handwriting still important today?;自駕車該上路嗎|Should self-driving cars be allowed?".split(";").map(x=>x.split("|")));
+TOPICS.push(..."一頓難忘的飯|A meal I will never forget;第一次下廚|My first time cooking;啟發我的人|A person who inspires me;家鄉的聲音|The sounds of my hometown;迷路的那天|The day I got lost;我的祕密基地|My secret place;一份意外的禮物|An unexpected gift;夜市冒險|An adventure at a night market;最愛的季節|My favorite season;想改掉的習慣|A habit I want to break;如果能回到過去|If I could travel back in time;一張有故事的照片|A photo that tells a story".split(";").map(x=>x.split("|")));
+const pick=(a,n)=>[...a].sort(()=>Math.random()-.5).slice(0,n);
+function deal(){
+  topic="";
+  $("list").replaceChildren(...[...pick(ARGUE,2),...pick(TOPICS,1)].map(([zh,en])=>{
+    const b=el("button","","topic");b.append(zh,el("small",en));b.onclick=()=>choose(zh,en);
+    return b;
+  }));
+}
+$("more").onclick=deal;deal();
+const FONTS={"宋體":["'Source Serif 4'",1.12],"楷體":["'LXGW WenKai TC'",1.18],"Garamond 古典":["'EB Garamond'",1.25],"Cormorant 優雅":["'Cormorant Garamond'",1.3],"Baskerville 書卷":["'Libre Baskerville'",1.05],"Fell 古書":["'IM Fell English'",1.25],"Playfair 雜誌":["'Playfair Display'",1.12],"Pinyon 花體":["'Pinyon Script'",1.5],"Fraktur 哥德":["'UnifrakturMaguntia'",1.3],"Caveat 手寫":["'Caveat'",1.45],"Courier 打字機":["'Courier Prime'",1.08],"Elite 老打字機":["'Special Elite'",1.08],"黑體":["'Noto Sans TC'",1.08],"仙人掌明體":["'Cactus Classical Serif'",1.12],"芫荽手寫":["'Iansui'",1.18],"Cardo 古籍":["'Cardo'",1.18],"Dancing 書寫":["'Dancing Script'",1.35],"Aurore 手札":["'La Belle Aurore'",1.3],"Apple 日記":["'Homemade Apple'",1]};
+for(const n in FONTS)$("font").add(new Option(n,n));
+const cfg={font:"宋體",size:100,theme:"自動",auto:"自動",limit:"不限時",copymode:"含提示詞",paper:"橫線",mood:"晨光",vol:60,goal:"不顯示"};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem("coach-cfg")))}catch{}
+const dark=matchMedia("(prefers-color-scheme:dark)");
+// 底色 紙色 墨色 淡字 格線 印章色
+const THEMES={"青瓷":"e9ece4 fbfbf6 2d3833 667169 d3dace a8453a","和紙":"f1ebe0 fcf9f2 3a322a 73675a e0d5c3 9c4b33","霧藍":"e6ebf0 f9fbfd 27333f 586674 cfd9e2 a04b55","櫻茶":"f3e8e7 fdf8f7 43302f 775f5e e6d3d1 a8455a","藤紫":"ebe8f0 faf9fc 332e40 665f74 d8d3e2 8e4a78","墨夜":"181e1c 222a27 e3e8e0 9aa69e 37433d e5897d","深海":"131b26 1c2734 dfe7f0 93a3b6 304054 e79190","暖燈":"1f1a16 2a231e ece2d4 ac9d8b 453a30 e0946c"};
+cfg.theme={"淺色":"青瓷","深色":"墨夜"}[cfg.theme]||cfg.theme;
+function paint(){
+  const n=THEMES[cfg.theme]?cfg.theme:dark.matches?"墨夜":"青瓷",night=["墨夜","深海","暖燈"].includes(n),r=document.documentElement.style;
+  THEMES[n].split(" ").forEach((v,i)=>r.setProperty("--"+["bg","card","ink","mute","rule","g"][i],"#"+v));
+  (night?["93b8d4","d9b56a","93bf9f"]:["3f627d","80601c","4a6b55"]).forEach((v,i)=>r.setProperty("--"+["d","t","ok"][i],"#"+v));
+  r.colorScheme=night?"dark":"light";
+  for(const b of $("theme").children)b.setAttribute("aria-pressed",b.textContent===cfg.theme);
+}
+for(const n of ["自動",...Object.keys(THEMES)]){
+  const b=el("button",n),c=(THEMES[n]||"e9ece4 . . . . 181e1c").split(" ");
+  b.style.setProperty("--a","#"+c[0]);b.style.setProperty("--b","#"+c[5]);
+  b.onclick=()=>{cfg.theme=n;apply();try{localStorage.setItem("coach-cfg",JSON.stringify(cfg))}catch{}};
+  $("theme").append(b);
+}
+function apply(){
+  const [f,z]=FONTS[cfg.font]||FONTS["宋體"],h=document.documentElement,r=h.style;
+  paint();$("text").dataset.paper=cfg.paper;
+  r.fontSize=cfg.size+"%";
+  r.setProperty("--font",f+",'Noto Serif TC',serif");
+  r.setProperty("--fs",z+"rem");
+  r.setProperty("--lh",Math.round(parseFloat(getComputedStyle(h).fontSize)*z*1.8)+"px");
+}
+for(const k in cfg){
+  const c=$(k);c.value=cfg[k];
+  c.oninput=()=>{cfg[k]=c.value;apply();if(k==="auto"){stop();button()}if(k==="limit")reset();if(k==="goal")update();if(k==="mood"&&playing){clearInterval(playing);beat=0;step();playing=setInterval(step,TEMPO[cfg.mood])}if(k==="vol"&&master)master.gain.value=c.value/50;try{localStorage.setItem("coach-cfg",JSON.stringify(cfg))}catch{}};
+}
+dark.onchange=apply;apply();
+$("set").onclick=()=>{const p=$("panel");p.hidden=!p.hidden;$("set").setAttribute("aria-expanded",!p.hidden)};
+const full=$("full");
+full.onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{});
+document.onfullscreenchange=()=>full.textContent=document.fullscreenElement?"離開全螢幕":"全螢幕";
+if(!document.fullscreenEnabled)full.remove();
+function choose(zh,en){
+  topic=en||"";if($("topics"))$("topics").hidden=!!en;picked=en?[zh,en]:null;save();
+  $("picked").hidden=!en;$("list").hidden=$("more").hidden=!!en;
+  if(en)$("pickedText").textContent=zh+"｜"+en;
+}
+$("change").onclick=()=>choose();
+// 打字時只留提示與輸入框，高度跟著鍵盤以外的可視區域
+function write(v){document.body.classList.toggle("writing",v);if(!v)$("text").blur()}
+const vv=window.visualViewport;
+function fit(){const r=document.documentElement.style;r.setProperty("--vh",(vv?vv.height:innerHeight)+"px");r.setProperty("--top",(vv?vv.offsetTop:0)+"px")}
+vv?.addEventListener("resize",fit);vv?.addEventListener("scroll",fit);fit();
+$("text").onfocus=()=>{write(true);fit()};
+$("close").onclick=()=>write(false);
+$("go").onmousedown=e=>e.preventDefault();
+const ASK=`你是專為繁體中文母語者設計的英文寫作教練，以台灣學測高三程度為基準。請批改下面的英文，用繁體中文解說，英文保留英文。錯誤只分文法、用字、時態三類。依序給：
+1. 一句總評
+2. 逐項診斷：[類別] 片段 → 建議替換｜一句原因（沒有明顯錯誤就寫「無明顯硬傷」）
+3. 自然口語版
+4. 高分作文版
+5. 下次留意（只給一個具體習慣）
+保留我原本的意思，不要大改。`;
+$("copy").onmousedown=e=>e.preventDefault();
+$("copy").onclick=async()=>{
+  const b=$("copy"),t=$("text").value.trim();
+  const say=m=>{b.textContent=m;setTimeout(()=>b.textContent="複製給 AI",2000)};
+  if(!t)return say("先寫點東西");
+  const all=cfg.copymode==="只複製作文"?t:ASK+(topic?"\n\n題目："+topic:"")+"\n\n我的作文：\n"+t;
+  let ok=true;
+  try{await navigator.clipboard.writeText(all)}
+  catch{const a=el("textarea");a.value=all;document.body.append(a);a.select();ok=document.execCommand("copy");a.remove()}
+  say(ok?"已複製，去貼上":"複製失敗");
+};
+let curId=null,picked=null,spent=0,started=0,tick=0;
+function save(){try{localStorage.setItem("coach-draft",JSON.stringify({t:$("text").value,topic:picked,id:curId}))}catch{}}
+function update(){
+  const n=($("text").value.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g)||[]).length;
+  const goal=+cfg.goal||0;
+  $("words").textContent=n+" 字"+(goal?"／目標 "+goal:"");
+  $("words").style.color=goal&&n>=goal?"var(--ok)":"";
+  save();
+}
+const limit=()=>(parseInt(cfg.limit)||0)*60000;
+function clock(){
+  const lim=limit(),ms=spent+(started?Date.now()-started:0),over=lim&&ms>=lim;
+  if(over&&started){spent=lim;started=0;clearInterval(tick);navigator.vibrate?.(500)}
+  const s=Math.floor((lim?Math.max(0,lim-ms)+999:ms)/1000);
+  $("timer").textContent=over?"時間到":`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")} ${started?"暫停":"開始"}`;
+}
+function reset(){clearInterval(tick);spent=started=0;clock()}
+$("timer").onclick=()=>{
+  if(started){spent+=Date.now()-started;started=0;clearInterval(tick)}
+  else{if(limit()&&spent>=limit())spent=0;started=Date.now();tick=setInterval(clock,500)}
+  clock();
+};
+$("reset").onclick=reset;
+const TIPS={"開頭引言":"As far as I am concerned, |In my opinion, |When it comes to ___, |Nowadays, |There is no denying that |Have you ever wondered why ___? ","列舉遞進":"First of all, |In addition, |Moreover, |What's more, |Furthermore, |Last but not least, ","轉折讓步":"However, |On the other hand, |Nevertheless, |Although ___, |Admittedly, |Even so, |Instead of ___, ","因果關係":"Therefore, |As a result, |Thus, |because of ___ |due to ___ |This leads to ___ |That is why ","舉例說明":"For example, |For instance, |such as |Take ___ for example. |In other words, ","描述經驗與感受":"Looking back, |From then on, |To my surprise, |I was filled with joy when |I couldn't help ___ing |It never occurred to me that ","描寫場景":"The moment I ___, |As soon as ___, |The air was filled with ___ |Not far from ___ lies ___ ","比較對照":"Compared with ___, |Unlike ___, |Similarly, |By contrast, ","高分句型":"Not only ___ but also ___ |The reason why ___ is that ___ |It goes without saying that |so ___ that ___ |Only by ___ can we ___ |Had it not been for ___, |What matters most is ___ ","實用搭配詞":"play an important role in |have a positive impact on |take ___ into consideration |pay attention to |make an effort to |benefit from |contribute to |be capable of ","替換單字":"beneficial |crucial |convenient |memorable |a wide variety of |numerous |enhance |cultivate ","結尾":"In conclusion, |All in all, |To sum up, |In short, |Only in this way can we ___ |It is time that we ___ "};
+function sheet(v){$("sheet").hidden=!v;document.body.classList.toggle("sheeting",v)}
+function insert(x){
+  const t=$("text"),a=t.selectionStart,sp=a&&!/\s$/.test(t.value.slice(0,a))?" ":"";
+  t.setRangeText(sp+x,a,t.selectionEnd,"end");
+  const i=x.indexOf("___");
+  if(i>=0)t.setSelectionRange(a+sp.length+i,a+sp.length+i+3);
+  t.focus();t.dispatchEvent(new Event("input"));
+}
+for(const k in TIPS){const d=el("details");d.append(el("summary",k),...TIPS[k].split("|").map(x=>{const b=el("button",x.trim());b.onclick=()=>{sheet(false);insert(x)};return b}));$("sheet").append(d)}
+$("tips").onclick=()=>sheet($("sheet").hidden);
+$("clear").onclick=()=>{if($("text").value&&confirm("清除目前的草稿？")){curId=null;$("text").value="";$("out").replaceChildren();$("text").dispatchEvent(new Event("input"))}};
+$("stats").onmousedown=$("sheet").onmousedown=e=>e.preventDefault();
+try{const d=JSON.parse(localStorage.getItem("coach-draft"));if(d){$("text").value=d.t||"";curId=d.id||null;if(d.topic)choose(...d.topic)}}catch{}
+$("text").addEventListener("input",update);update();clock();
+const ex={kind:"日記紙",paper:"同輸入區",ratio:"4:5",size:"中",題目:true,日期:true,字數:true,印章:true,sign:""};
+try{Object.assign(ex,JSON.parse(localStorage.getItem("coach-export")))}catch{}
+function field(name,n,key,prop="value"){
+  const l=el("label",name);l.append(n);n[prop]=ex[key];
+  n.onchange=()=>{ex[key]=n[prop];try{localStorage.setItem("coach-export",JSON.stringify(ex))}catch{}draw()};
+  $("opts").append(l);
+}
+for(const [name,key,list] of [["版型","kind","日記紙 明信片 書頁 簡約"],["紙張","paper","同輸入區 橫線 格子 點點 空白"],["比例","ratio","4:5 9:16 1:1"],["字級","size","小 中 大"]]){
+  const n=el("select");for(const v of list.split(" "))n.add(new Option(v));field(name,n,key);
+}
+for(const k of ["題目","日期","字數","印章"]){const n=el("input");n.type="checkbox";field(k,n,k,"checked")}
+const sg=el("input");sg.maxLength=20;sg.placeholder="可不填";field("署名",sg,"sign");
+let job=0;
+async function draw(){
+  const my=++job,t=$("text").value.trim(),W=1080,H={"4:5":1350,"9:16":1920,"1:1":1080}[ex.ratio],kind=ex.kind,paper=ex.paper==="同輸入區"?cfg.paper:ex.paper;
+  const cs=getComputedStyle(document.documentElement),c=k=>cs.getPropertyValue("--"+k).trim();
+  const [face,z]=FONTS[cfg.font]||FONTS["宋體"],serif="'Noto Serif TC',serif",italic="'Source Serif 4',serif";
+  const px=Math.round({小:32,中:38,大:46}[ex.size]*z),lh=Math.round(px*1.9),body=`${px}px ${face},${serif}`;
+  const head=ex.題目&&picked,x0=kind==="日記紙"?165:110,max=W-x0-110;
+  $("card").hidden=false;
+  await Promise.all([document.fonts.load(`${px}px ${face}`,t),document.fonts.load(`40px ${serif}`,"字裡行間記"+(picked||[]).join("")+ex.sign+t)]).catch(()=>{});
+  if(my!==job)return;
+  const cv=document.createElement("canvas"),g=cv.getContext("2d");
+  g.font=body;
+  const lines=[""];
+  for(const k of t.match(/\n|[\u3000-\u9fff\uff00-\uffef]|[^\s\u3000-\u9fff\uff00-\uffef]+|[^\S\n]+/g)||[]){
+    const i=lines.length-1;
+    if(k==="\n")lines.push("");
+    else if(lines[i]&&g.measureText(lines[i]+k.trimEnd()).width>max)lines.push(k.trimStart());
+    else lines[i]+=k;
+  }
+  const topOf=p=>(kind==="簡約"?130:300)+(p===0&&head?130:0),cap=p=>Math.max(1,Math.floor((H-150-topOf(p))/lh));
+  const pages=[];let at=0;
+  do{const n=cap(pages.length);pages.push(lines.slice(at,at+n));at+=n}while(at<lines.length);
+  const date=new Date().toLocaleDateString("en-CA").replaceAll("-",".");
+  const txt=(s,x,y,f,col,al="left")=>{g.font=f;g.fillStyle=c(col);g.textAlign=al;g.fillText(s,x,y)};
+  const line=(x,y,u,v,col="rule",w=2)=>{g.strokeStyle=c(col);g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()};
+  const dot=(x,y,r,col)=>{g.fillStyle=c(col);g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+  const seal=(x,y,d)=>{g.fillStyle=c("g");g.fillRect(x,y,d,d);txt("記",x+d/2,y+d*.72,`600 ${d*.58}px ${serif}`,"card","center")};
+  $("pages").replaceChildren(...pages.map((rows,p)=>{
+    cv.width=W;cv.height=H;
+    const top=topOf(p),end=top+cap(p)*lh;
+    g.fillStyle=c("bg");g.fillRect(0,0,W,H);
+    g.fillStyle=c("card");g.fillRect(40,40,W-80,H-80);
+    const s=900/Math.round(900/(lh/2));
+    if(paper==="橫線")for(let y=top+lh;y<=end;y+=lh)line(90,y,W-90,y);
+    if(paper==="格子"){
+      const bottom=top+Math.floor((end-top)/s)*s;
+      for(let y=top;y<=bottom+1;y+=s)line(90,y,W-90,y);
+      for(let x=90;x<=W-89;x+=s)line(x,top,x,bottom);
+    }
+    if(paper==="點點")for(let y=top;y<=end;y+=s)for(let x=90;x<=W-89;x+=s)dot(x,y,3,"rule");
+    rows.forEach((l,i)=>txt(l,x0,top+lh*(i+1)-lh*.28,body,"ink"));
+    if(kind==="日記紙"){
+      if(ex.印章)seal(100,100,90);
+      txt("字裡行間",ex.印章?215:100,162,`600 44px ${serif}`,"ink");
+      if(ex.日期)txt(date,W-100,160,`32px ${serif}`,"mute","right");
+      line(140,top,140,end,"g");
+    }else if(kind==="明信片"){
+      g.strokeStyle=c("rule");g.lineWidth=3;g.strokeRect(62,62,W-124,H-124);g.strokeRect(74,74,W-148,H-148);
+      const sx=W-260;
+      g.fillStyle=c("bg");g.fillRect(sx,100,150,175);
+      for(let x=0;x<=150;x+=25){dot(sx+x,100,8,"card");dot(sx+x,275,8,"card")}
+      for(let y=0;y<=175;y+=25){dot(sx,100+y,8,"card");dot(sx+150,100+y,8,"card")}
+      if(ex.印章)seal(sx+35,148,80);
+      if(ex.日期){g.strokeStyle=c("mute");g.lineWidth=3;g.beginPath();g.arc(sx-45,200,78,0,7);g.stroke();txt(date,sx-45,208,`24px ${serif}`,"mute","center")}
+      txt("字裡行間",110,180,`600 52px ${serif}`,"ink");
+      txt("a postcard from my writing",110,230,`italic 30px ${italic}`,"mute");
+    }else if(kind==="書頁"){
+      txt("字　裡　行　間",W/2,140,`30px ${serif}`,"mute","center");
+      line(W/2-50,170,W/2+50,170,"g");
+      if(ex.日期)txt(date,W/2,220,`28px ${serif}`,"mute","center");
+      if(ex.印章)seal(W-150,70,60);
+    }else if(ex.印章)seal(W-150,70,60);
+    if(p===0&&head){
+      const mid=kind==="書頁",x=mid?W/2:100,al=mid?"center":"left";
+      txt(picked[0],x,top-92,`44px ${serif}`,"ink",al);
+      txt(picked[1],x,top-42,`italic 30px ${italic}`,"mute",al);
+    }
+    const left=[kind==="簡約"&&ex.日期?date:"",ex.字數?parseInt($("words").textContent)+" words":""].filter(Boolean).join(" · ");
+    txt(left,100,H-90,`28px ${serif}`,"mute");
+    if(pages.length>1)txt(`${p+1} / ${pages.length}`,W/2,H-90,`28px ${serif}`,"mute","center");
+    const right=ex.sign?"— "+ex.sign:kind==="簡約"?"":"between the lines";
+    txt(right,W-100,H-90,`italic 30px ${italic},${serif}`,"mute","right");
+    const box=el("div"),img=el("img"),a=el("a",pages.length>1?`下載第 ${p+1} 張`:"下載");
+    img.src=a.href=cv.toDataURL("image/png");img.alt=`作文紀念圖第 ${p+1} 張`;a.download=`字裡行間_${date}_${p+1}.png`;
+    box.append(img,a);return box;
+  }));
+}
+$("export").onclick=()=>{if(!$("text").value.trim())return alert("先寫點東西");write(false);draw()};
+$("all").onclick=()=>$("pages").querySelectorAll("a").forEach((a,i)=>setTimeout(()=>a.click(),i*600));
+$("shut").onclick=()=>$("card").hidden=true;
+for(const b of $("ptabs").children)b.onclick=()=>{
+  for(const x of $("ptabs").children)x.setAttribute("aria-pressed",x===b);
+  for(const x of document.querySelectorAll("#panel section"))x.hidden=x.dataset.p!==b.dataset.t;
+};
+const mark=()=>{for(const b of $("fonts").children)b.setAttribute("aria-pressed",b.dataset.f===cfg.font)};
+for(const n in FONTS){
+  const b=el("button","Aa 字");b.style.fontFamily=FONTS[n][0]+",'Noto Serif TC'";b.dataset.f=n;b.append(el("small",n));
+  b.onclick=()=>{$("font").value=n;$("font").oninput();mark()};
+  $("fonts").append(b);
+}
+mark();
+// 即時生成的鋼琴聲，不需要音檔
+const MOODS={"晨光":[[60,64,67,72],[65,69,72,77],[67,71,74,79],[60,64,67,72]],"雨夜":[[45,52,57,60],[38,50,53,57],[41,48,53,57],[40,47,52,56]],"午後":[[53,60,64,69],[58,62,65,70],[55,58,62,67],[48,58,64,67]]};
+const TEMPO={"晨光":330,"雨夜":850,"午後":480};
+let ac=null,master=null,playing=0,beat=0,rain=null;
+function note(m,t,v,len){
+  while(m>72)m-=12;
+  const f=440*2**((m-69)/12);
+  [[1,1,1],[2,.18,.5],[3,.04,.28]].forEach(([h,a,k])=>{
+    const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f*h;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*a,t+.035);g.gain.exponentialRampToValueAtTime(.0005,t+len*k);
+    o.connect(g).connect(master);o.start(t);o.stop(t+len*k+.05);
+  });
+}
+function drizzle(on){
+  if(on&&!rain){
+    const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0),f=ac.createBiquadFilter(),g=ac.createGain();
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    rain=ac.createBufferSource();rain.buffer=b;rain.loop=true;f.frequency.value=500;g.gain.value=.025;
+    rain.connect(f).connect(g).connect(master);rain.start();
+  }else if(!on&&rain){rain.stop();rain=null}
+}
+function step(){
+  const m=cfg.mood,len=m==="午後"?6:8,ch=MOODS[m][Math.floor(beat/len)%4],i=beat%len,t=ac.currentTime+.08,any=()=>ch[Math.random()*4|0];
+  drizzle(m==="雨夜");
+  if(m==="晨光"){note(ch[[0,1,2,3,2,3,1,2][i]],t,.08,1.8);if(i%2===0)note(any()+12,t,.09,2)}
+  else if(m==="雨夜"){if(i%2===0)note(ch[i/2],t,.12,5);if(Math.random()<.35)note(any()+24,t+.4,.035,3)}
+  else{
+    if(i%3===0){note(ch[0]-12,t,.14,2);if(Math.random()<.8)note(any()+12,t,.1,2.5)}
+    else{note(ch[1],t,.05,.9);note(ch[2],t,.05,.9)}
+  }
+  beat++;
+}
+$("music").onclick=()=>{
+  if(playing){clearInterval(playing);playing=0;ac.suspend()}
+  else{
+    if(!ac){
+      ac=new AudioContext();master=ac.createGain();
+      const lp=ac.createBiquadFilter(),dl=ac.createDelay(),fb=ac.createGain();
+      lp.frequency.value=1300;dl.delayTime.value=.36;fb.gain.value=.28;
+      master.connect(lp);lp.connect(ac.destination);lp.connect(dl);dl.connect(fb);fb.connect(dl);fb.connect(ac.destination);
+    }
+    ac.resume();master.gain.value=cfg.vol/50;beat=0;step();playing=setInterval(step,TEMPO[cfg.mood]);
+  }
+  $("music").setAttribute("aria-pressed",!!playing);
+};
+const topics=el("details");topics.id="topics";topics.append(el("summary","寫作主題"),$("list"),$("more"));topics.hidden=!!picked;$("picked").before(topics);
+const dock=el("div"),menu=el("div"),menuBtn=el("button","更多"),keepBtn=el("button","收進作品集"),shelfBtn=el("button","作品集");
+dock.id="dock";menu.id="menu";menu.hidden=true;
+$("reset").textContent="歸零計時";$("clear").textContent="清除重寫";
+menu.append(keepBtn,shelfBtn,$("export"),$("copy"),$("reset"),$("clear"));
+$("tools").replaceChildren($("close"),$("tips"),$("go"),menuBtn);
+dock.append($("sheet"),menu,$("tools"));document.querySelector("main").append(dock);
+dock.onmousedown=e=>e.preventDefault();
+menuBtn.onclick=()=>{menu.hidden=!menu.hidden;sheet(false)};
+$("tips").onclick=()=>{menu.hidden=true;sheet($("sheet").hidden)};
+$("export").addEventListener("click",()=>menu.hidden=true);
+const shelfView=el("div");shelfView.id="works";shelfView.hidden=true;
+shelfView.innerHTML='<h2>作品集</h2><div class="acts"><button id="backup">備份</button><label>匯入<input id="import" type="file" accept=".json" hidden></label><button id="wclose">關閉</button></div><div id="wlist"></div>';
+document.body.append(shelfView);
+const works=()=>{try{return JSON.parse(localStorage.getItem("coach-works"))||[]}catch{return[]}};
+const store=a=>{try{localStorage.setItem("coach-works",JSON.stringify(a));return true}catch{return false}};
+function shelf(){
+  const list=works().map(w=>{
+    const d=el("article"),open=el("button","開啟"),del=el("button","刪除"),n=(w.t.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g)||[]).length;
+    open.onclick=()=>{
+      const cur=$("text").value.trim();
+      if(cur&&!works().some(x=>x.t.trim()===cur)&&!confirm("目前的草稿還沒收進作品集，確定要換掉嗎？"))return;
+      curId=w.id;$("text").value=w.t;choose(...(w.topic||[]));shelfView.hidden=true;$("out").replaceChildren();$("text").dispatchEvent(new Event("input"));
+    };
+    del.onclick=()=>{if(confirm("刪除這篇作品？")){store(works().filter(x=>x.id!==w.id));shelf()}};
+    d.append(el("h3",w.topic?w.topic[0]:w.t.slice(0,30)),el("p",w.date+"　"+n+" 字","why"),el("p",w.t.slice(0,90),"en"),open,del);
+    return d;
+  });
+  $("wlist").replaceChildren(...(list.length?list:[el("p","還沒有作品。寫完一篇，按「更多」裡的「收進作品集」。","why")]));
+  shelfView.hidden=false;
+}
+keepBtn.onclick=()=>{
+  const t=$("text").value;if(!t.trim())return alert("先寫點東西");
+  const a=works(),i=a.findIndex(w=>w.id===curId);
+  if(!curId)curId=Date.now();
+  const w={id:curId,date:new Date().toLocaleDateString("en-CA"),t,topic:picked};
+  if(i<0)a.unshift(w);else a[i]={...w,date:a[i].date};
+  menu.hidden=true;save();alert(store(a)?"已收進作品集":"這個瀏覽器無法儲存");
+};
+shelfBtn.onclick=()=>{menu.hidden=true;write(false);shelf()};
+$("wclose").onclick=()=>shelfView.hidden=true;
+$("backup").onclick=()=>{const a=el("a");a.href="data:application/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(works()));a.download="字裡行間作品集.json";a.click()};
+$("import").onchange=async e=>{
+  try{
+    const inc=JSON.parse(await e.target.files[0].text()).filter(w=>w&&w.id&&typeof w.t==="string"),a=works();
+    store([...a,...inc.filter(w=>!a.some(x=>x.id===w.id))]);shelf();
+  }catch{alert("這個檔案讀不了")}
+  e.target.value="";
+};
+const icon=(b,d,label)=>b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${d}"/></svg><span>${label}</span>`;
+icon($("tips"),"M6 4h12v16H8a2 2 0 0 1-2-2zM9 8h6M9 12h4","小抄");
+icon(menuBtn,"M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z","更多");
+icon($("close"),"M6 9l6 6 6-6","收起");
+button();
+</script>
+</body>
+</html>
