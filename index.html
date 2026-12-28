@@ -145,6 +145,36 @@ body:not(.writing) #dock{position:fixed;left:0;right:0;bottom:0;max-width:600px;
 .seal .o{fill:var(--g)}
 .seal .i{fill:none;stroke:var(--card);stroke-width:2.5}
 .seal text{fill:var(--card);stroke:var(--card);stroke-width:1.8;font:58px 'LXGW WenKai TC','Noto Serif TC',serif}
+.own{display:flex;gap:6px;margin-top:8px}
+.own input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.own button,#heard button{border:1px solid var(--rule);border-radius:99px;background:var(--card);padding:4px 14px}
+#heard{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;background:var(--card);border:1px solid var(--rule);border-radius:14px;font-size:.8rem}
+#heard span{flex:1;color:var(--mute)}
+#tools button.on{color:var(--g)}
+#fc{position:fixed;inset:0;z-index:30;overflow:hidden auto;background:var(--bg);padding:max(16px,env(safe-area-inset-top,0px)) 16px 24px}
+#fc>*{max-width:600px;margin:0 auto 12px}
+#fc button,#fc select{border:1px solid var(--rule);border-radius:99px;background:var(--card);padding:6px 16px}
+#fc .fbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+#fc .fcard{min-height:44vh;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:24px;background:var(--card);border:1px solid var(--rule);border-radius:18px;box-shadow:0 12px 30px -18px #0008;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:pointer}
+#fc .fcard p{margin:0}
+#fc .fbig{font-size:1.35rem;line-height:1.6}
+#fc mark{background:none;color:var(--g);font-weight:700}
+#quest{margin-top:10px;padding:8px 12px;background:var(--card);border:1px dashed var(--g);border-radius:12px;font-size:.85rem}
+#quest .qhead,#quest .qrow{display:flex;align-items:center;gap:8px}
+#quest .qhead b,#quest .qrow span{flex:1}
+#quest .qrow{margin-top:6px}
+#quest small{display:block;color:var(--mute)}
+#quest button{border:1px solid var(--rule);border-radius:99px;background:var(--bg);padding:2px 12px}
+#quest .seal{width:30px;height:30px}
+#zy{position:fixed;inset:0;z-index:30;overflow:auto;background:var(--bg);padding:max(16px,env(safe-area-inset-top,0px)) 16px 45vh}
+#zy>*{max-width:600px;margin:0 auto 12px}
+#zy button,#zy select{border:1px solid var(--rule);border-radius:99px;background:var(--card);padding:6px 16px}
+#zy .fbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-bottom:10px}
+#zy textarea{min-height:0}
+#zy .zq{font-size:1.2rem;line-height:1.7;background:var(--card);border-radius:14px;padding:16px}
+#zy del{color:var(--g)}
+#zy b{color:var(--ok)}
+#zy .adv{white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -365,7 +395,7 @@ if(!document.fullscreenEnabled)full.remove();
 function choose(zh,en){
   topic=en||"";if($("topics"))$("topics").hidden=!!en;picked=en?[zh,en]:null;save();
   $("picked").hidden=!en;$("list").hidden=$("more").hidden=!!en;
-  if(en)$("pickedText").textContent=zh+"｜"+en;
+  if(en)$("pickedText").textContent=zh===en?en:zh+"｜"+en;
 }
 $("change").onclick=()=>choose();
 // 打字時只留提示與輸入框，高度跟著鍵盤以外的可視區域
@@ -774,6 +804,272 @@ if(document.fullscreenEnabled){
   };
   full.onpointerup=full.onpointercancel=()=>{drag=null;try{localStorage.setItem("coach-full",JSON.stringify(pos))}catch{}};
   place();
+}
+
+// 自己出題
+const own=el("div","","own"),ownInput=el("input"),ownUse=el("button","用這題");
+ownInput.placeholder="自己輸入題目";ownInput.maxLength=100;ownInput.setAttribute("aria-label","自己輸入題目");
+const useOwn=()=>{const v=ownInput.value.trim();if(v){choose(v,v);ownInput.value=""}};
+ownUse.onclick=useOwn;ownInput.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)useOwn()};
+own.append(ownInput,ownUse);topics.querySelector("summary").after(own);
+// 語音輸入（瀏覽器內建辨識）
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const mic=el("button"),heard=el("div"),heardText=el("span"),undoBtn=el("button","刪掉上一段");
+mic.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>語音</span>';
+heard.id="heard";heard.hidden=true;heard.setAttribute("role","status");heard.append(heardText,undoBtn);
+dock.insertBefore(heard,$("tools"));$("tools").insertBefore(mic,menuBtn);
+let rec=null,listening=false,quiet=0,undo=null,pause=0,autoPunct=true;
+const say=m=>{heard.hidden=false;heardText.textContent=m};
+const tip="聽取中，慢慢想沒關係，按停止後才加標點";
+function halt(msg){listening=false;rec?.stop();mic.classList.remove("on");mic.querySelector("span").textContent="語音";msg?say(msg):heard.hidden=true}
+function dictate(raw){
+  const t=$("text"),a=t.selectionStart,before=t.value.slice(0,a),after=t.value.slice(t.selectionEnd);
+  let v=raw.trim()
+    .replace(/(\b(?:a|the|this|that|long|short|same|each|class)\s+)?\bperiod\b(\s+of\b)?/gi,(m,x,y)=>x||y?m:".")
+    .replace(/\bfull stop\b/gi,".").replace(/\bcomma\b/gi,",").replace(/\bquestion mark\b/gi,"?").replace(/\bexclamation (mark|point)\b/gi,"!")
+    .replace(/\s*\bnew paragraph\b\s*/gi,"\n\n").replace(/ +([.,!?])/g,"$1")
+    .replace(/([.!?]\s+|\n)([a-z])/g,(m,x,c)=>x+c.toUpperCase());
+  if(!v)return;
+  if(!before.trim()||/[.!?\n]\s*$/.test(before)){
+    v=v.charAt(0).toUpperCase()+v.slice(1);
+    if(autoPunct)v=v.replace(/^(However|For example|For instance|In addition|Moreover|Therefore|First of all|Finally|In conclusion|On the other hand|As a result)\b(?![,.])/i,"$1,");
+  }
+  if(before&&!/\s$/.test(before)&&!/^[.,!?\n]/.test(v))v=" "+v;
+  if((before+v+after).length>1500)return halt("字數到上限了");
+  undo={old:t.value,now:before+v+after,pos:a};
+  if(punctSess){if(punctSess.to!==a)punctSess.from=a;punctSess.to=a+v.length}
+  t.value=undo.now;t.selectionStart=t.selectionEnd=a+v.length;
+  t.dispatchEvent(new Event("input"));
+}
+undoBtn.onclick=()=>{
+  const t=$("text");if(!undo||t.value!==undo.now)return;
+  t.value=undo.old;t.selectionStart=t.selectionEnd=undo.pos;undo=null;t.dispatchEvent(new Event("input"));
+};
+mic.onclick=()=>{
+  if(listening)return halt();
+  if(!SR)return say("這個瀏覽器不支援語音輸入，可以改用鍵盤上的麥克風");
+  const r=rec=new SR;
+  r.lang="en-US";r.interimResults=true;r.continuous=!/Android/i.test(navigator.userAgent);
+  r.onresult=e=>{
+    quiet=0;let temp="";
+    for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];x.isFinal?dictate(x[0].transcript):temp+=x[0].transcript}
+    if(listening)say(temp||tip);
+  };
+  r.onerror=e=>{
+    if(r!==rec||e.error==="aborted")return;
+    if(e.error==="no-speech"){if(++quiet>2)halt("沒聽到聲音，已暫停");return}
+    halt(e.error==="not-allowed"?"沒有麥克風權限，請到瀏覽器設定允許":"語音辨識中斷，請檢查網路後再試");
+  };
+  r.onend=()=>{if(r===rec&&!listening)punctFinish();if(r===rec&&listening)try{r.start()}catch{halt("語音辨識中斷，請再按一次")}};
+  try{r.start()}catch{return say("無法啟動麥克風")}
+  listening=true;quiet=0;punctSess={from:null,to:null};undoBtn.textContent="刪掉上一段";mic.classList.add("on");mic.querySelector("span").textContent="停止";say(tip);
+};
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&listening)halt()});
+
+// 語音自動標點：停頓約 2 秒補句號或問號
+try{autoPunct=localStorage.getItem("coach-punct")!=="off"}catch{}
+let punctSess=null;
+const punctBare=x=>x.toLowerCase().replace(/[^a-z0-9\s]/g,"").split(/\s+/).join(" ").trim();
+async function punctAI(raw,key){
+  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},signal:AbortSignal.timeout(20000),
+    body:JSON.stringify({contents:[{parts:[{text:"Add punctuation, capitalization and paragraph breaks to this English speech transcript. Do not add, remove, change or reorder any word, and keep all grammar mistakes. Reply with the text only.\n\n"+raw}]}]})});
+  if(!r.ok)throw 0;
+  const out=(await r.json()).candidates[0].content.parts.map(x=>x.text||"").join("").trim();
+  if(punctBare(out)!==punctBare(raw))throw 0;
+  return out;
+}
+// 沒有金鑰時的簡易規則
+function punctRule(raw){
+  let v=raw.trim()
+    .replace(/([^.!?,;\n])\s+(however|moreover|in addition(?! to\b)|for example|for instance|in conclusion|on the other hand|first of all|as a result(?! of\b))\b,?/gi,"$1. $2,")
+    .replace(/([^,.!?;])\s+(but|so)\s+(?=(i|he|she|we|they|it)\b)/gi,"$1, $2 ")
+    .replace(/\bi\b/g,"I").replace(/(^|[.!?]\s+|\n)([a-z])/g,(m,a,c)=>a+c.toUpperCase());
+  if(!/[.!?]$/.test(v))v+=/(^|[.!?]\s+)(do|does|did|is|are|can|could|would|should|what|why|how)\b[^.!?]*$/i.test(v)?"?":".";
+  return v;
+}
+async function punctFinish(){
+  const t=$("text"),ss=punctSess;punctSess=null;
+  if(!autoPunct||!ss||ss.from===null||!undo||t.value!==undo.now)return;
+  const part=t.value.slice(ss.from,ss.to),lead=part.match(/^\s*/)[0];
+  let key="",out="",note="";
+  try{key=localStorage.getItem("coach-punct-key")||""}catch{}
+  say("正在加標點…");
+  if(key){try{out=await punctAI(part.trim(),key)}catch{note="AI 沒有成功，改用簡易規則加標點"}}
+  else note="已用簡易規則加標點（更多 → AI 標點可設定 AI）";
+  if(t.value!==undo.now)return say("內容改過了，沒有加標點");
+  const full=t.value.slice(0,ss.from)+lead+(out||punctRule(part))+t.value.slice(ss.to);
+  undo={old:t.value,now:full,pos:ss.to};t.value=full;t.dispatchEvent(new Event("input"));
+  undoBtn.textContent="還原標點";say(out?"AI 已加好標點":note);
+}
+{
+  const keyBtn=el("button","AI 標點");
+  keyBtn.onclick=()=>{
+    menu.hidden=true;
+    const k=prompt("貼上你的 Gemini API 金鑰（只存在這台裝置；清空再按確定＝移除）","");
+    if(k===null)return;
+    try{k.trim()?localStorage.setItem("coach-punct-key",k.trim()):localStorage.removeItem("coach-punct-key")}catch{}
+  };
+  menu.append(keyBtn);
+}
+{
+  const punct=el("button");
+  const label=()=>punct.textContent="自動標點："+(autoPunct?"開":"關");
+  punct.onclick=()=>{autoPunct=!autoPunct;label();try{localStorage.setItem("coach-punct",autoPunct?"on":"off")}catch{}};
+  label();heard.append(punct);
+}
+// 句子字卡
+let questAll=[],questFav=new Set;
+try{questFav=new Set(JSON.parse(localStorage.getItem("coach-fav")))}catch{}
+{
+const S={
+"開頭":["[When it comes to] staying healthy, many people think of exercise first.|說到保持健康，很多人先想到運動。","[There is no denying that] smartphones have changed the way we live.|不可否認，智慧型手機改變了我們的生活。","[In recent years,] online learning [has become increasingly] common.|近年來，線上學習越來越普遍。","[Have you ever wondered] why some habits are so hard to break?|你有沒有想過，為什麼有些習慣這麼難改？","[Nothing is more] precious [than] time spent with family.|沒有什麼比和家人相處的時光更珍貴。","[As the saying goes,] practice makes perfect.|俗話說，熟能生巧。"],
+"論點":["[Not only] does reading broaden our horizons, [but it also] sharpens our thinking.|閱讀不只拓展視野，也磨練思考。","[The main reason why] I support this idea [is that] it saves time.|我支持這個想法的主要原因是它省時間。","[The more] we practice, [the more] confident we become.|練習得越多，我們就越有自信。","[It is] persistence, not talent, [that] makes the difference.|造成差別的是毅力，不是天分。","Sleeping well [plays a vital role in] our ability to concentrate.|睡得好對專注力有關鍵作用。","[Only by] facing our mistakes [can we] learn from them.|唯有面對錯誤，我們才能從中學習。"],
+"轉折舉例":["[Admittedly,] uniforms limit personal style; [however,] they also reduce peer pressure.|制服確實限制個人風格，但也減少同儕壓力。","[Take] my own experience [for example].|以我自己的經驗為例。","[On the one hand,] social media connects us; [on the other hand,] it can be distracting.|社群媒體一方面連結彼此，另一方面讓人分心。","[Despite] the heavy rain, the volunteers kept working.|儘管下大雨，志工仍持續工作。","[Instead of] complaining, we should look for a solution.|與其抱怨，我們應該找解決辦法。","[What's worse,] many people are not even aware of the problem.|更糟的是，很多人根本沒意識到問題。"],
+"描寫":["[The moment] I opened the door, the smell of fresh bread greeted me.|我一打開門，新鮮麵包香就迎面而來。","[So] nervous [was I] [that] I could barely speak.|我緊張到幾乎說不出話。","Rain tapped gently on the window [as] I flipped through old photos.|我翻著舊照片時，雨輕敲著窗。","[Little did I know that] this short trip would change me.|我完全沒想到這趟小旅行會改變我。","My heart [pounded] as the teacher began to read the names.|老師開始唸名字時，我的心怦怦跳。","[It was not until] I left home [that] I realized how much I missed it.|直到離開家，我才明白自己多想念它。"],
+"結尾":["[All in all,] the benefits far outweigh the drawbacks.|總而言之，好處遠多於壞處。","[Only when] we take action [will] things begin to change.|唯有行動，事情才會開始改變。","That experience [taught me that] failure is not the end.|那次經驗讓我明白，失敗不是終點。","[It is high time that] we paid more attention to our environment.|我們早該多關心環境了。","[Whenever] I think of that day, I [can't help] smiling.|每當想起那天，我就忍不住微笑。","[No matter how] busy life gets, we should make time for what matters.|生活再忙，也該留時間給重要的事。"]
+};
+Object.assign(S,{"因果":["[Due to] the typhoon, all classes were canceled.|由於颱風，所有課程都停了。","Lack of sleep often [leads to] poor concentration.|睡眠不足常導致注意力不集中。","[Thanks to] my teacher's encouragement, I did not give up.|多虧老師鼓勵，我沒有放棄。","She was [so] busy [that] she forgot to eat lunch.|她忙到忘了吃午餐。","His success [results from] years of hard work.|他的成功來自多年努力。","I had stayed up late; [as a result,] I overslept.|我熬夜了，結果睡過頭。"],"比較":["[Compared with] the past, information is much easier to get today.|和過去相比，現在取得資訊容易多了。","Reading a good book is [as] enjoyable [as] watching a film.|讀好書和看電影一樣享受。","[Unlike] my brother, I prefer quiet places.|和哥哥不同，我喜歡安靜的地方。","[While] some people enjoy crowds, [others] find them tiring.|有些人喜歡熱鬧，有些人覺得累。","Learning by doing is far [more] effective [than] memorizing.|做中學比死背有效得多。","City life is convenient, [whereas] country life is peaceful.|城市生活方便，鄉村生活寧靜。"],"情緒":["I was [on cloud nine] when I heard the good news.|聽到好消息時，我高興得不得了。","A wave of relief [washed over me].|一陣如釋重負的感覺湧上來。","I [couldn't help but] burst into tears.|我忍不住哭了出來。","[To my surprise,] everyone was waiting for me.|令我驚訝的是，大家都在等我。","I was so embarrassed that I wanted to [disappear into thin air].|我尷尬到想原地消失。","Her kind words [meant the world to me].|她溫暖的話對我意義重大。"],"人物":["My grandmother is [the kind of person who] always puts others first.|奶奶是總把別人放第一的那種人。","[What I admire most about] her is her courage.|我最佩服她的是勇氣。","He never [fails to] make us laugh.|他總能讓我們笑。","[With] a warm smile [on her face,] she handed me an umbrella.|她帶著溫暖的笑容遞給我一把傘。","She has [a gift for] making strangers feel at home.|她很會讓陌生人感到自在。","He is a man of few words, [yet] his actions speak volumes.|他話不多，行動卻說明一切。"],"場景":["The streets were [bustling with] people and the smell of fried food.|街上滿是人潮和炸物香。","[As far as the eye could see,] golden rice fields stretched to the mountains.|放眼望去，金黃稻田延伸到山邊。","[Not a sound] could be heard in the classroom.|教室裡一點聲音也沒有。","The setting sun [painted] the sky orange and pink.|夕陽把天空染成橘粉色。","[Surrounded by] tall trees, the little house looked peaceful.|高樹環繞的小屋顯得寧靜。","The air was [filled with] the sound of firecrackers.|空氣中滿是鞭炮聲。"],"成長":["[Looking back,] I realize that the struggle was worth it.|回頭看，那番掙扎很值得。","That was [the first time] I had ever spoken in public.|那是我第一次公開演說。","[Little by little,] my fear began to fade.|我的恐懼一點一點消失了。","[Had it not been for] her help, I would have quit.|要不是她幫忙，我早就放棄了。","This experience [has taught me the importance of] being prepared.|這次經驗讓我學到準備的重要。","[Ever since then,] I have never taken my family for granted.|從那之後，我不再把家人視為理所當然。"],"看圖圖表":["[As shown in the picture,] a boy is waiting at the bus stop.|如圖所示，一個男孩在公車站等車。","[According to the chart,] most students sleep less than seven hours.|根據圖表，多數學生睡不到七小時。","The number of users [has risen sharply] since 2020.|使用人數自 2020 年起大幅上升。","Exercise [accounts for] only ten percent of their free time.|運動只占他們空閒時間的一成。","[What catches my eye is] the worried look on his face.|最吸引我注意的是他擔心的表情。","[Judging from] their expressions, they must be having a great time.|從表情看來，他們一定玩得很開心。"],"書信":["[I am writing to] apply for the volunteer position.|我寫信是想應徵志工。","[I would appreciate it if] you could reply at your earliest convenience.|若您能儘早回覆，我將很感激。","[Thank you for taking the time to] read my letter.|謝謝您抽空讀我的信。","[I am sorry to inform you that] I will be unable to attend.|很抱歉通知您，我無法出席。","[I am looking forward to] hearing from you.|期待收到您的回覆。","[Would you mind] telling me more about the program?|可以請您多介紹這個課程嗎？"]});
+const all=Object.entries(S).flatMap(([c,a])=>a.map(x=>{const[en,zh]=x.split("|");return{c,en,zh}}));
+questAll=all;
+let known=new Set,cat="全部",zhFirst=false,queue=[];
+try{known=new Set(JSON.parse(localStorage.getItem("coach-cards")))}catch{}
+const keep=()=>{try{localStorage.setItem("coach-cards",JSON.stringify([...known]))}catch{}};
+const view=el("div");view.id="fc";view.hidden=true;document.body.append(view);
+const openBtn=el("button","句子字卡");menu.prepend(openBtn);
+const inCat=()=>all.filter(x=>cat==="全部"||x.c===cat);
+const deal=()=>{queue=inCat().filter(x=>!known.has(x.en)).sort(()=>Math.random()-.5);show()};
+function show(){
+  const item=queue[0],items=inCat(),close=el("button","關閉"),sel=el("select"),mode=el("button",zhFirst?"先看中文":"先看英文"),top=el("div","","fbar");
+  const info=el("p",`已記住 ${items.filter(x=>known.has(x.en)).length} / ${items.length}`,"why");
+  close.onclick=()=>{window.speechSynthesis?.cancel();view.hidden=true};
+  sel.setAttribute("aria-label","分類");for(const c of ["全部",...Object.keys(S)])sel.add(new Option(c));sel.value=cat;sel.onchange=()=>{cat=sel.value;deal()};
+  mode.onclick=()=>{zhFirst=!zhFirst;show()};
+  top.append(close,sel,mode);
+  if(!item){const again=el("button","全部重來");again.onclick=()=>{items.forEach(x=>known.delete(x.en));keep();deal()};return view.replaceChildren(top,info,el("h2","這一類都記住了"),again)}
+  const card=el("div","","fcard"),front=el("p","","fbig"),back=el("p","","fbig"),listen=el("button","唸給我聽"),no=el("button","← 再看看"),yes=el("button","記住了 →"),btns=el("div","","fbar");
+  (zhFirst?back:front).append(...item.en.split(/[\[\]]/).map((x,i)=>i%2?el("mark",x):x));
+  (zhFirst?front:back).append(item.zh);back.hidden=true;
+  const flip=()=>back.hidden=!back.hidden;
+  const done=ok=>{queue.shift();if(ok){known.add(item.en);keep()}else queue.push(item);show()};
+  let x0=null,dx=0;
+  card.tabIndex=0;
+  card.onpointerdown=e=>{x0=e.clientX;dx=0;card.setPointerCapture(e.pointerId)};
+  card.onpointermove=e=>{if(x0===null)return;dx=e.clientX-x0;card.style.transform=`translateX(${dx}px) rotate(${dx/25}deg)`};
+  card.onpointerup=()=>{if(x0===null)return;x0=null;card.style.transform="";if(Math.abs(dx)>80)done(dx>0);else if(Math.abs(dx)<8)flip()};
+  card.onpointercancel=()=>{x0=null;card.style.transform=""};
+  card.onkeydown=e=>{if(e.key==="Enter")flip();if(e.key==="ArrowLeft")done(false);if(e.key==="ArrowRight")done(true)};
+  listen.onclick=()=>{if(!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(item.en.replace(/[\[\]]/g,""));u.lang="en-US";u.rate=.9;speechSynthesis.cancel();speechSynthesis.speak(u)};
+  no.onclick=()=>done(false);yes.onclick=()=>done(true);
+  card.append(el("p",item.c,"why"),front,back,el("p","點一下翻面，左右滑換下一張","why"));
+  const fav=el("button",questFav.has(item.en)?"★ 已收藏":"☆ 收藏");
+  fav.onclick=()=>{questFav.has(item.en)?questFav.delete(item.en):questFav.add(item.en);fav.textContent=questFav.has(item.en)?"★ 已收藏":"☆ 收藏";try{localStorage.setItem("coach-fav",JSON.stringify([...questFav]))}catch{}};
+  btns.append(no,listen,fav,yes);view.replaceChildren(top,info,card,btns);
+}
+openBtn.onclick=()=>{menu.hidden=true;if(listening)halt();view.hidden=false;deal()};
+}
+
+// 本篇任務：抽兩個句型，寫到就蓋章
+{
+const box=el("div");box.id="quest";box.hidden=true;$("text").before(box);box.onmousedown=e=>e.preventDefault();
+const openBtn=el("button","本篇任務");menu.prepend(openBtn);
+let items=[];
+const skip=new Set("i you we he she it they me him her us them my your his our their the a an".split(" "));
+const tidy=x=>x.toLowerCase().replace(/’/g,"'").replace(/[^a-z0-9'.!?\s]/g," ");
+const used=en=>{
+  const parts=[...en.matchAll(/\[([^\]]+)\]/g)].map(m=>tidy(m[1]).replace(/[.!?]/g," ").split(/\s+/).filter(w=>w&&!skip.has(w)).join("(?: \\S+){0,2} ")).filter(Boolean);
+  if(!parts.length)return false;
+  const re=new RegExp(parts.map(x=>"\\b"+x+"\\b").join(".*"));
+  return tidy($("text").value).split(/[.!?\n]/).some(x=>re.test(x.replace(/\s+/g," ")));
+};
+const store=()=>{try{localStorage.setItem("coach-quest",JSON.stringify(items.map(x=>x.en)))}catch{}};
+function render(){
+  box.hidden=!items.length;if(!items.length)return;
+  const head=el("div","","qhead"),swap=el("button","換一組"),off=el("button","關閉");
+  swap.onclick=pickTwo;off.onclick=()=>{items=[];store();render()};
+  head.append(el("b","本篇任務"),swap,off);
+  box.replaceChildren(head,...items.map(item=>{
+    const row=el("div","","qrow"),name=el("span",[...item.en.matchAll(/\[([^\]]+)\]/g)].map(m=>m[1].replace(/,$/,"")).join(" … "));
+    name.append(el("small",item.en.replace(/[\[\]]/g,"")));row.append(name);
+    if(used(item.en))row.append(document.querySelector(".seal").cloneNode(true));
+    return row;
+  }));
+  if(questFav.size<2)box.append(el("small","在句子字卡按「收藏」兩句以上，任務就從收藏裡抽"));
+}
+function pickTwo(){
+  const mine=questAll.filter(x=>questFav.has(x.en));
+  items=[...(mine.length>=2?mine:questAll)].sort(()=>Math.random()-.5).slice(0,2);store();render();
+}
+try{const kept=JSON.parse(localStorage.getItem("coach-quest"))||[];items=questAll.filter(x=>kept.includes(x.en))}catch{}
+$("text").addEventListener("input",render);
+openBtn.onclick=()=>{menu.hidden=true;items.length?render():pickTwo();box.scrollIntoView({block:"nearest"})};
+render();
+}
+// 三分鐘中譯英
+{
+const Q={"校園學習":["許多學生熬夜讀書，結果隔天上課無法專心。|Many students stay up late studying, and as a result, they cannot concentrate in class the next day.","參加社團不僅能培養興趣，還能結交新朋友。|Joining a club can not only help us develop interests but also allow us to make new friends.","與其死背單字，不如在閱讀中學習它們。|Instead of memorizing words mechanically, we had better learn them through reading.","老師鼓勵我們遇到問題時要勇於發問。|Our teacher encourages us to be brave enough to ask questions when we have problems.","只要每天練習，你的英文寫作一定會進步。|As long as you practice every day, your English writing will surely improve.","時間管理對準備考試的學生來說非常重要。|Time management is very important for students preparing for exams.","越來越多高中生利用網路資源自學。|More and more senior high school students are using online resources to learn on their own.","犯錯是學習過程中很自然的一部分。|Making mistakes is a natural part of the learning process."],"生活健康":["規律運動有助於減輕壓力並改善睡眠品質。|Regular exercise helps reduce stress and improve the quality of sleep.","為了保持健康，我們應該少喝含糖飲料。|To stay healthy, we should drink fewer sugary drinks.","睡眠不足可能對記憶力造成負面影響。|A lack of sleep may have a negative effect on memory.","不吃早餐的人往往很難保持專注。|People who skip breakfast often find it hard to stay focused.","養成好習慣需要時間和毅力。|It takes time and persistence to form good habits.","長時間盯著螢幕會讓眼睛感到疲勞。|Staring at a screen for a long time can tire your eyes.","週末到戶外走走是放鬆身心的好方法。|Going outdoors on weekends is a good way to relax both body and mind.","醫生建議青少年每天至少睡八小時。|Doctors suggest that teenagers sleep at least eight hours a day."],"科技網路":["智慧型手機已經成為我們日常生活中不可或缺的一部分。|Smartphones have become an indispensable part of our daily lives.","分享網路訊息之前，我們應該先查證它是否屬實。|Before sharing information online, we should check whether it is true.","人工智慧正在改變人們工作和學習的方式。|Artificial intelligence is changing the way people work and learn.","過度依賴科技可能使我們失去獨立思考的能力。|Relying too much on technology may cause us to lose the ability to think independently.","多虧了網路，我們能輕鬆和遠方的朋友保持聯絡。|Thanks to the internet, we can easily keep in touch with friends far away.","有些人沉迷於社群媒體，以至於忽略了身邊的人。|Some people are so addicted to social media that they neglect those around them.","線上購物雖然方便，卻也可能導致浪費。|Although online shopping is convenient, it may also lead to waste.","保護個人資料是每個網路使用者都該注意的事。|Protecting personal information is something every internet user should pay attention to."],"環境社會":["為了減少塑膠垃圾，許多人開始自備環保杯。|To reduce plastic waste, many people have started to bring their own reusable cups.","全球暖化導致極端天氣越來越頻繁。|Global warming has caused extreme weather to occur more and more frequently.","政府應該鼓勵民眾多搭乘大眾運輸工具。|The government should encourage people to take public transportation more often.","保護環境不只是政府的責任，也是每個人的責任。|Protecting the environment is the responsibility not only of the government but also of everyone.","近年來，人口高齡化已成為許多國家面臨的嚴重問題。|In recent years, an aging population has become a serious problem facing many countries.","擔任志工讓我學會如何為他人著想。|Working as a volunteer has taught me how to be considerate of others.","傳統市場不僅提供新鮮食材，也保存了地方文化。|Traditional markets not only offer fresh food but also preserve local culture.","地震發生時，保持冷靜是最重要的。|When an earthquake strikes, staying calm is the most important thing."],"人際成長":["良好的溝通可以避免許多不必要的誤會。|Good communication can prevent many unnecessary misunderstandings.","直到失去健康，人們才明白它有多珍貴。|It is not until people lose their health that they realize how precious it is.","不管遇到什麼困難，我們都不該輕易放棄。|No matter what difficulties we face, we should not give up easily.","旅行讓我們接觸不同的文化，拓展視野。|Traveling exposes us to different cultures and broadens our horizons.","真正的朋友會在你需要幫助時伸出援手。|A true friend will lend you a hand when you need help.","與其羨慕別人，不如努力成為更好的自己。|Rather than envying others, we should work hard to become better versions of ourselves.","這次經驗讓我明白團隊合作的重要性。|This experience made me realize the importance of teamwork.","父母的支持是我追求夢想的最大動力。|My parents' support is my greatest motivation to pursue my dreams."]};
+const all=Object.entries(Q).flatMap(([c,a])=>a.map(x=>{const[zh,en]=x.split("|");return{c,zh,en}}));
+const view=el("div");view.id="zy";view.hidden=true;document.body.append(view);
+const openBtn=el("button","中譯英");menu.prepend(openBtn);
+let cat="全部",done=new Set,cur=null,rec=null,on=false,since=0;
+try{done=new Set(JSON.parse(localStorage.getItem("coach-zy")))}catch{}
+const stop=()=>{on=false;rec?.stop()};
+const next=()=>{const pool=all.filter(x=>(cat==="全部"||x.c===cat)&&x!==cur),fresh=pool.filter(x=>!done.has(x.zh)),src=fresh.length?fresh:pool;cur=src[Math.random()*src.length|0];show()};
+function show(){
+  stop();rec=null;since=Date.now();view.scrollTop=0;
+  const close=el("button","關閉"),sel=el("select"),pass=el("button","換一題"),top=el("div","","fbar");
+  close.onclick=()=>{stop();view.hidden=true};pass.onclick=next;
+  sel.setAttribute("aria-label","分類");for(const c of ["全部",...Object.keys(Q)])sel.add(new Option(c));sel.value=cat;sel.onchange=()=>{cat=sel.value;next()};
+  top.append(close,sel,pass);
+  const box=el("textarea"),mic=el("button","語音回答"),see=el("button","對答案"),bar=el("div","","fbar"),note=el("p","","why"),out=el("div");
+  box.rows=4;box.lang="en";box.spellcheck=false;box.placeholder="翻成英文…";box.setAttribute("aria-label","你的翻譯");
+  bar.append(mic,see);
+  mic.onclick=()=>{
+    if(on)return stop();
+    if(!SR){note.textContent="這個瀏覽器不支援語音輸入，可以用鍵盤上的麥克風";return}
+    const r=rec=new SR,base=box.value.trim();let said="",quiet=0;
+    r.lang="en-US";r.interimResults=true;r.continuous=!/Android/i.test(navigator.userAgent);
+    r.onresult=e=>{
+      let temp="";quiet=0;
+      for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];x.isFinal?said+=" "+x[0].transcript.trim():temp+=x[0].transcript}
+      box.value=[base,said.trim()].filter(Boolean).join(" ");note.textContent=temp||"聽取中，說完按停止";
+    };
+    r.onerror=e=>{if(e.error==="aborted"||(e.error==="no-speech"&&++quiet<3))return;on=false;note.textContent="語音已停止，請確認麥克風權限和網路"};
+    r.onend=async()=>{
+      if(r!==rec)return;
+      if(on)try{return r.start()}catch{on=false}
+      mic.textContent="語音回答";
+      if(!said||!autoPunct)return;
+      const raw=box.value;let key="",fixed="";
+      try{key=localStorage.getItem("coach-punct-key")||""}catch{}
+      if(key)try{fixed=await punctAI(raw,key)}catch{}
+      if(box.value===raw)box.value=fixed||punctRule(raw);
+      note.textContent="可以直接修改，再按「對答案」";
+    };
+    try{r.start();on=true;mic.textContent="停止";note.textContent="聽取中，說完按停止"}catch{note.textContent="無法啟動麥克風"}
+  };
+  see.onclick=()=>{
+    const mine=box.value.trim();
+    if(!mine){note.textContent="先翻一次再看答案";return}
+    stop();done.add(cur.zh);try{localStorage.setItem("coach-zy",JSON.stringify([...done]))}catch{}
+    const x=split(mine),y=split(cur.en),[A,B]=lcs(x,y),sec=Math.round((Date.now()-since)/1000);
+    const ai=el("button","AI 幫我看"),more=el("button","下一題"),row=el("div","","fbar"),advice=el("p","","adv");
+    more.onclick=next;row.append(ai,more);
+    ai.onclick=async()=>{
+      const ask=`你是台灣高中英文老師。中文題目：${cur.zh}\n學生翻譯：${box.value.trim()}\n用繁體中文簡短指出錯誤（沒有錯就說沒有），再給修正後的句子。`;
+      let key="";try{key=localStorage.getItem("coach-punct-key")||""}catch{}
+      if(!key)return navigator.clipboard.writeText(ask).then(()=>advice.textContent="已複製，貼給 AI 批改").catch(()=>advice.textContent="複製失敗");
+      advice.textContent="AI 看稿中…";
+      try{
+        const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts:[{text:ask}]}]})});
+        if(!r.ok)throw 0;
+        advice.textContent=(await r.json()).candidates[0].content.parts.map(x=>x.text||"").join("").replace(/\*\*/g,"");
+      }catch{advice.textContent="AI 沒有回應，請稍後再試"}
+    };
+    out.replaceChildren(el("p","你的翻譯","why"),marked(x,A,"del"),el("p","參考答案","why"),marked(y,B,"b"),el("p",`用時 ${sec} 秒。參考答案只是其中一種寫法，不一樣不代表錯。`,"why"),row,advice);
+  };
+  view.replaceChildren(top,el("p",cur.zh,"zq"),box,bar,note,out);
+}
+openBtn.onclick=()=>{menu.hidden=true;if(listening)halt();view.hidden=false;next()};
 }
 </script>
 </body>
