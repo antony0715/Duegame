@@ -3,13 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>揮桿高爾夫</title>
 <meta name="claude:search" content="直握手機的體感高爾夫遊戲。按準備後把手機像球桿一樣垂下，聽到提示音就揮桿，再拿起來看球飛行。">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#2f7d4a;color:#fff;font-family:system-ui,"PingFang TC","Noto Sans TC",sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box}
 #info,#msg{text-align:center;padding:10px 14px;font-weight:800;line-height:1.5}
-canvas{flex:1;width:100%;min-height:0}
+#c{position:fixed;inset:0;width:100%;height:100%}
+#info,#map,#msg,#bar{position:relative;z-index:1;text-shadow:0 1px 3px #0009}#map{text-shadow:none}
+#msg{margin-top:auto}
+#mini{position:fixed;left:10px;top:calc(env(safe-area-inset-top,0px) + 110px);width:96px;height:140px;background:#0008;border:2px solid #fff;border-radius:10px;z-index:1}
+#full{position:fixed;right:10px;top:calc(env(safe-area-inset-top,0px) + 110px);padding:10px 12px;font-size:15px;z-index:1}
 #bar{display:flex;gap:10px;padding:0 12px 14px}
 button{font:800 19px system-ui;border:0;border-radius:12px;padding:16px;background:#fff;color:#1d4d2e}
 #go{flex:1;background:#ffd23f}
@@ -19,23 +24,29 @@ button{font:800 19px system-ui;border:0;border-radius:12px;padding:16px;backgrou
 <div id="info"></div>
 <button id="map" style="margin:0 12px;padding:9px">地圖：草原（點我換）</button>
 <canvas id="c"></canvas>
+<div style="position:fixed;right:10px;top:28%;height:40%;width:24px;border:2px solid #fff;border-radius:12px;background:#0006;overflow:hidden"><div id="fill" style="position:absolute;bottom:0;width:100%;height:0;background:linear-gradient(#e63946,#ffd23f)"></div></div>
+<div id="pct" style="position:fixed;right:4px;top:calc(68% + 8px);font-weight:800;text-shadow:0 1px 3px #000">0%</div>
 <div id="msg">按「準備揮桿」，把手機往下垂、螢幕朝外，停住等「嗶」聲再揮。手機握緊，周圍淨空。</div>
 <div id="bar"><button id="l">◀</button><button id="go">準備揮桿</button><button id="r">▶</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
-let hole=1,D,ball,strokes,aim=0,state='idle',still=0,peak=0,began=0,quiet=0,anim=null,got=false,ac,listening=false;
-const maps=[
- {name:'草原',bg:'#2f7d4a',fair:'#4fa866',traps:[]},
- {name:'沙漠',bg:'#b98a4b',fair:'#d9b36c',traps:[[-22,.4,17],[24,.65,19],[-18,.88,13]],color:'#f4dc9a'},
- {name:'湖泊',bg:'#2f6d5a',fair:'#5aa878',traps:[[14,.38,22],[-24,.68,21]],color:'#3a8fd6'},
- {name:'雪地',bg:'#7f9bb5',fair:'#e8f1f8',traps:[]}
+const $=id=>document.getElementById(id),cv=$('c');
+const courses=[
+ {name:'草原直道',sky:'#8fd0ff',rough:'#2f7d4a',fair:['#55b266','#4aa35b'],w:18,line:[[0,0],[0,90],[0,190]],traps:[]},
+ {name:'沙漠左彎',sky:'#ffd9a0',rough:'#c99a55',fair:['#77a84f','#6b9a46'],w:17,line:[[0,0],[0,110],[-65,185]],traps:[[14,100,11],[-30,175,10],[-75,165,9]],color:'#f6e2a8'},
+ {name:'湖泊S彎',sky:'#a9dcf5',rough:'#2f6d5a',fair:['#5fae76','#529e69'],w:16,line:[[0,0],[35,80],[-20,160],[10,235]],traps:[[-8,75,17],[22,155,19]],color:'#2f7fd0',water:true},
+ {name:'雪地窄道',sky:'#c4d3e6',rough:'#93a9c2',fair:['#f4f9fd','#dde9f3'],w:11,line:[[0,0],[-28,90],[30,170],[30,215]],traps:[],ice:true}
 ];
-let mi=0;
-const inTrap=p=>maps[mi].traps.some(([x,f,r])=>Math.hypot(p.x-x,p.y-f*D)<r);
-function newHole(){D=140+Math.round(Math.random()*120);ball={x:0,y:0};strokes=0;aim=0}
-const dist=()=>Math.hypot(ball.x,D-ball.y),putting=()=>dist()<20;
-function beep(f,len=.15){try{const o=ac.createOscillator(),v=ac.createGain();o.frequency.value=f;v.gain.value=.25;o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let mi=0,C,pin,ball,strokes,aim=0,state='idle',still=0,peak=0,began=0,quiet=0,got=false,ac,listening=false,from,vel,spin=0,trail=[],cam={x:0,z:-8,y:3,h:0};
+const dist=()=>Math.hypot(pin[0]-ball.x,pin[1]-ball.z),putting=()=>dist()<18;
+function beep(f,len=.15,at=0){try{const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+at;o.type='triangle';o.frequency.value=f;v.gain.setValueAtTime(.5,t);v.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(v).connect(ac.destination);o.start(t);o.stop(t+len)}catch(e){}}
+const chime=(...f)=>f.forEach((n,i)=>beep(n,.25,i*.14));
 const say=t=>$('msg').textContent=t;
+function heading(){
+ const next=dist()<140?pin:C.line.find(p=>p[1]>ball.z+40)||pin;
+ return Math.atan2(next[0]-ball.x,next[1]-ball.z)+aim;
+}
+function reset(){C=courses[mi];pin=C.line[C.line.length-1];ball={x:0,y:0,z:0};strokes=0;aim=0;state='idle';trail=[];setPower(0);build();const h=heading();cam={x:-Math.sin(h)*8,z:-Math.cos(h)*8,y:3,h};$('go').textContent='準備揮桿';$('map').textContent='賽道：'+C.name+'（點我換）'}
 function motion(e){
  const r=e.rotationRate,a=e.accelerationIncludingGravity;if(!r||!a||r.alpha===null)return;
  got=true;
@@ -49,54 +60,127 @@ function motion(e){
   if(now-quiet>350||now-began>2500)hit(peak);
  }
 }
+const segDist=(x,z)=>Math.min(...C.line.slice(1).map((q,i)=>{const p=C.line[i],dx=q[0]-p[0],dz=q[1]-p[1],t=Math.max(0,Math.min(1,((x-p[0])*dx+(z-p[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-p[0]-dx*t,z-p[1]-dz*t)}));
+const inTrap=()=>C.traps.some(([x,z,r])=>Math.hypot(ball.x-x,ball.z-z)<r);
 function hit(p){
- state='fly';strokes++;beep(200,.08);
- const putt=putting(),power=Math.min(1,p/(putt?400:900)),len=power*(putt?25:190)*(mi===1&&inTrap(ball)?.55:1)*(mi===3?1.3:1);
- const ang=Math.atan2(-ball.x,D-ball.y)+aim+(Math.random()-.5)*(putt?.03:.14*power);
- const to={x:ball.x+Math.sin(ang)*len,y:ball.y+Math.cos(ang)*len};
- anim={from:{...ball},to,t:0,h:putt?0:power};
- say('力道 '+Math.round(power*100)+'%，拿起手機看球！');
+ strokes++;swingT=0;chime(1500,2000);navigator.vibrate&&navigator.vibrate(80);
+ const putt=putting(),power=Math.min(1,p/(putt?400:900));
+ const rough=segDist(ball.x,ball.z)>C.w,sand=!C.water&&inTrap();
+ const h=heading()+(Math.random()-.5)*(putt?.02:.1*power);
+ let v,up=0;
+ if(putt)v=Math.sqrt(4.4*power*24);
+ else{const len=power*150*(sand?.5:rough?.75:1);v=Math.sqrt(len*9.8/.9);up=v*.62;v*=.79}
+ from={...ball};vel={x:Math.sin(h)*v,y:up,z:Math.cos(h)*v};cam.h=h;trail=[];state='fly';
+ setPower(power);say('打出去了！力道 '+Math.round(power*100)+'%，拿起手機看球。');
 }
-function land(){
- const wet=mi===2&&inTrap(anim.to);ball=wet?anim.from:anim.to;anim=null;aim=0;state='idle';$('go').textContent='準備揮桿';
- if(wet){strokes++;beep(150,.4);return say('掉進水裡了！罰一桿，回到原位。')}
- if(dist()<(strokes>1?1.8:1)){beep(1200,.5);say('進洞！這洞打了 '+strokes+' 桿。');state='done';$('go').textContent='下一洞'}
- else{beep(500,.25);say('距離洞口 '+dist().toFixed(1)+' 公尺'+(putting()?'，換推桿，輕輕揮。':'。'))}
+function finish(text,notes){state='idle';aim=0;chime(...notes);say(text)}
+function step(dt){
+ ball.x+=vel.x*dt;ball.z+=vel.z*dt;ball.y+=vel.y*dt;
+ const speed=Math.hypot(vel.x,vel.z);spin+=speed*dt*1.5;
+ if(ball.y>0){vel.y-=9.8*dt;return}
+ ball.y=0;
+ if(C.water&&inTrap()){ball={...from};strokes++;return finish('掉進水裡！罰一桿，回到原位。',[500,300])}
+ const sand=!C.water&&inTrap();
+ if(vel.y<-3&&!sand){vel.y*=-.4;vel.x*=.7;vel.z*=.7;beep(700,.06);return}
+ vel.y=0;
+ if(dist()<1.2&&speed<8){ball={x:pin[0],y:0,z:pin[1]};state='done';chime(900,1200,1500,1800);$('go').textContent='再玩一次';return say('進洞！共 '+strokes+' 桿。換條賽道挑戰看看。')}
+ const drag=sand?30:putting()?2.2:segDist(ball.x,ball.z)>C.w?9:C.ice?2:4,left=speed-drag*dt;
+ if(left<=.15)return finish('球停了，距離洞口 '+dist().toFixed(1)+' 公尺'+(putting()?'，換推桿，輕輕揮。':'。'),[1000,1300]);
+ vel.x*=left/speed;vel.z*=left/speed;
 }
 $('go').onclick=async()=>{
  try{ac=ac||new AudioContext();ac.resume()}catch(e){}
- if(state==='done'){hole++;newHole();state='idle';$('go').textContent='準備揮桿';return say('新的一洞！')}
+ if(state==='done')return reset();
  if(state==='fly')return;
  if(!listening){
   try{const M=window.DeviceMotionEvent;if(!M)throw 0;if(M.requestPermission&&await M.requestPermission()!=='granted')throw 0}
   catch(e){return say('無法取得動作感應權限，請用瀏覽器直接開啟並按允許。')}
   addEventListener('devicemotion',motion);listening=true;
  }
- state='address';still=0;say('把手機往下垂，停住等「嗶」聲…');
+ setPower(0);state='address';still=0;chime(660);say('把手機往下垂，停住等「嗶」聲…');
  setTimeout(()=>{if(!got)say('讀不到感應器。請下載檔案，放到 https 網站後用手機瀏覽器開啟。')},1500);
 };
-const turn=d=>()=>{if(state==='fly'||state==='done')return;aim=Math.max(-.7,Math.min(.7,aim+d))};
-$('map').onclick=()=>{if(state==='fly')return;mi=(mi+1)%maps.length;$('map').textContent='地圖：'+maps[mi].name+'（點我換）';hole=1;newHole();state='idle';$('go').textContent='準備揮桿';say(['標準球場。','小心沙坑，從沙裡打出去距離會變短。','避開水池，落水罰一桿。','雪地很滑，球會滾得比較遠。'][mi])};
-$('l').onclick=turn(-.05);$('r').onclick=turn(.05);
-function dot(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
-function draw(){
- requestAnimationFrame(draw);
- const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio||1;
- if(cv.width!==Math.round(W*d)){cv.width=Math.round(W*d)}if(cv.height!==Math.round(H*d)){cv.height=Math.round(H*d)}
- g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
- if(anim){anim.t+=.012;if(anim.t>=1)land()}
- let b=ball,lift=0;
- if(anim){const t=anim.t,k=1-(1-t)*(1-t);b={x:anim.from.x+(anim.to.x-anim.from.x)*k,y:anim.from.y+(anim.to.y-anim.from.y)*k};lift=Math.sin(t*Math.PI)*anim.h}
- const s=(H-70)/(D+20),X=x=>W/2+x*s,Y=y=>H-30-y*s;
- document.body.style.background=maps[mi].bg;g.fillStyle=maps[mi].fair;g.beginPath();g.ellipse(W/2,H/2,W*.3,H*.5,0,0,7);g.fill();
- maps[mi].traps.forEach(([x,f,r])=>dot(X(x),Y(f*D),r*s,maps[mi].color));
- dot(X(0),Y(D),Math.max(20*s,16),'#86d08f');dot(X(0),Y(D),5,'#123');
- g.fillStyle='#fff';g.fillRect(X(0),Y(D)-34,2,34);g.fillStyle='#e63946';g.fillRect(X(0)+2,Y(D)-34,18,12);
- if(!anim&&state!=='done'){const ang=Math.atan2(-ball.x,D-ball.y)+aim;g.strokeStyle='#fff';g.setLineDash([6,8]);g.lineWidth=2;g.beginPath();g.moveTo(X(b.x),Y(b.y));g.lineTo(X(b.x)+Math.sin(ang)*70,Y(b.y)-Math.cos(ang)*70);g.stroke();g.setLineDash([])}
- dot(X(b.x),Y(b.y),4,'#0004');dot(X(b.x),Y(b.y)-lift*60,6+lift*8,'#fff');
- $('info').textContent='第 '+hole+' 洞　剩 '+dist().toFixed(0)+' 公尺　'+strokes+' 桿';
+const turn=d=>()=>{if(state!=='fly'&&state!=='done')aim=Math.max(-.8,Math.min(.8,aim+d))};
+$('l').onclick=turn(-.06);$('r').onclick=turn(.06);
+$('map').onclick=()=>{if(state==='fly')return;mi=(mi+1)%courses.length;reset();say(['直直打就好。','果嶺在左前方，小心沙坑。','跟著彎道打，避開水池。','窄又滑，力道別太大。'][mi])};
+const T=THREE,ren=new T.WebGLRenderer({canvas:cv,antialias:true}),scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.6,900);
+ren.setPixelRatio(Math.min(2,devicePixelRatio||1));ren.shadowMap.enabled=true;
+scene.add(new T.HemisphereLight(0xffffff,0x556644,.75));
+const sun=new T.DirectionalLight(0xffffff,.65);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-30,right:30,top:30,bottom:-30});scene.add(sun,sun.target);
+let world=new T.Group(),W,H,prev=0,swingT=9,ballM,golfer,arms,flag;
+function setPower(p){document.getElementById('fill').style.height=p*100+'%';document.getElementById('pct').textContent=Math.round(p*100)+'%'}
+function mesh(geo,color,x,y,z,parent=world){const m=new T.Mesh(geo,new T.MeshLambertMaterial({color}));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
+const cyl=(a,b,h,n=12)=>new T.CylinderGeometry(a,b,h,n),box=(x,y,z)=>new T.BoxGeometry(x,y,z),ball3=r=>new T.SphereGeometry(r,20,14);
+const flat=(x,z,r,color,y)=>{const m=mesh(new T.CircleGeometry(r,32),color,x,y,-z);m.rotation.x=-Math.PI/2;m.castShadow=false;return m};
+function tree(x,z,k){
+ const g=new T.Group();g.position.set(x,0,-z);g.scale.setScalar(k);world.add(g);
+ if(mi===1){mesh(cyl(.35,.4,4),'#3f7d3a',0,2,0,g);[-1,1].forEach((d,i)=>{mesh(box(1.1,.35,.35),'#3f7d3a',d*.7,1.8+i*.7,0,g);mesh(cyl(.22,.22,1.4),'#3f7d3a',d*1.2,2.5+i*.7,0,g)});return}
+ mesh(cyl(.25,.4,1.6),'#6b4a2b',0,.8,0,g);
+ for(let i=0;i<3;i++)mesh(new T.ConeGeometry(2-i*.45,2,9),mi===3&&i?'#eef6fb':'#2c6b3f',0,2.2+i*1.1,0,g);
 }
-newHole();draw();
+function build(){
+ scene.remove(world);world.traverse(o=>{if(o.geometry){o.geometry.dispose();o.material.dispose()}});world=new T.Group();scene.add(world);
+ scene.background=new T.Color(C.sky);scene.fog=new T.Fog(C.sky,90,380);
+ const ground=mesh(new T.PlaneGeometry(1200,1200),C.rough,0,-.05,-100);ground.rotation.x=-Math.PI/2;
+ C.line.slice(1).forEach((q,i)=>{const p=C.line[i],dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz),n=Math.ceil(len/10);
+  for(let j=0;j<n;j++){const t=(j+.5)/n,m=mesh(new T.PlaneGeometry(C.w*2,len/n),C.fair[j%2],p[0]+dx*t,.004*i,-(p[1]+dz*t));m.rotation.set(-Math.PI/2,0,-Math.atan2(dx,dz));m.castShadow=false}
+  flat(q[0],q[1],C.w,C.fair[0],.015+i*.001)});
+ flat(0,0,C.w*.6,C.fair[0],.02);
+ C.traps.forEach(([x,z,r])=>{flat(x,z,r,C.color,.04);if(!C.water){const rim=mesh(new T.TorusGeometry(r,.35,8,32),'#b99555',x,0,-z);rim.rotation.x=Math.PI/2}});
+ flat(pin[0],pin[1],14,'#8ee08f',.05);flat(pin[0],pin[1],.55,'#111',.06);
+ mesh(cyl(.08,.08,4),'#fff',pin[0],2,-pin[1]);flag=mesh(box(1.6,.9,.06),'#e63946',pin[0]+.85,3.5,-pin[1]);
+ let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+ for(let i=0,n=0;i<900&&n<130;i++){const x=rnd()*200-100,z=rnd()*300-30;if(segDist(x,z)>C.w+5&&!C.traps.some(([a,b,r])=>Math.hypot(x-a,z-b)<r+3)){tree(x,z,.8+rnd()*.8);n++}}
+ for(let i=0;i<14;i++){const a=i*.449,h=35+rnd()*45,x=Math.cos(a)*330,z=-110-Math.sin(a)*330;mesh(new T.ConeGeometry(60,h,7),mi===1?'#b07a4a':'#5d7a8c',x,h/2-3,z);if(mi!==1)mesh(new T.ConeGeometry(18,h*.3,7),'#fff',x,h*.86-3,z)}
+ for(let i=0;i<10;i++){const x=rnd()*400-200,z=-rnd()*350;for(let j=0;j<3;j++){const c=mesh(ball3(6-j),'#fff',x+j*6,55+rnd()*8,z);c.castShadow=false}}
+ ballM=mesh(ball3(.22),'#fff',0,.22,0);
+ [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0]].forEach(([x,y,z])=>mesh(ball3(.06),'#e63946',x*.19,y*.19,z,ballM));
+ golfer=new T.Group();world.add(golfer);const man=new T.Group();man.position.x=-1.3;golfer.add(man);
+ [-.22,.22].forEach(x=>mesh(cyl(.13,.11,.9),'#26334d',x,.45,0,man));
+ mesh(cyl(.38,.28,.85),'#e63946',0,1.32,0,man);mesh(ball3(.27),'#e0ac84',0,2,0,man);mesh(cyl(.29,.29,.12),'#fff',0,2.22,0,man);
+ arms=new T.Group();arms.position.set(0,1.6,0);man.add(arms);
+ const arm=mesh(cyl(.09,.08,.8),'#e0ac84',.25,-.35,0,arms);arm.rotation.z=.6;
+ const shaft=mesh(cyl(.035,.035,1.15),'#ccc',.82,-1.05,0,arms);shaft.rotation.z=.7;mesh(box(.28,.12,.16),'#333',1.22,-1.52,0,arms);
+}
+function draw(now){
+ requestAnimationFrame(draw);
+ const dt=Math.min(.04,(now-prev)/1000||0);prev=now;
+ if(state==='fly')step(dt);
+ if(state==='swing')setPower(Math.min(1,peak/(putting()?400:900)));
+ const w=cv.clientWidth,h=cv.clientHeight;
+ if(w!==W||h!==H){W=w;H=h;ren.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+ if(state!=='fly')cam.h+=(heading()-cam.h)*Math.min(1,dt*6);
+ const k=Math.min(1,dt*3),back=state==='fly'?9:6.5,fx=Math.sin(cam.h),fz=Math.cos(cam.h);
+ cam.x+=(ball.x-fx*back-cam.x)*k;cam.z+=(ball.z-fz*back-cam.z)*k;cam.y+=(3.4+ball.y*.8-cam.y)*k;
+ camera.position.set(cam.x,cam.y,-cam.z);camera.lookAt(ball.x+fx*8,ball.y+.8,-(ball.z+fz*8));
+ const move=Math.hypot(ball.x-ballM.position.x,ball.z+ballM.position.z);
+ ballM.position.set(ball.x,ball.y+.22,-ball.z);
+ if(move)ballM.rotateOnWorldAxis(new T.Vector3(-fz,0,-fx).normalize(),move/.22*.3);
+ swingT+=dt;
+ const at=state==='fly'?from:ball;golfer.position.set(at.x,0,-at.z);golfer.rotation.y=-cam.h;
+ arms.rotation.z=swingT<1?Math.sin(Math.min(1,swingT*3)*Math.PI/2)*2.4:0;
+ flag.rotation.y=Math.sin(now/400)*.3;
+ sun.position.set(ball.x+15,30,-ball.z+10);sun.target.position.set(ball.x,0,-ball.z);
+ ren.render(scene,camera);
+ $('info').textContent='剩 '+dist().toFixed(0)+' 公尺　'+strokes+' 桿';
+}
+reset();requestAnimationFrame(draw);
+</script>
+<canvas id="mini" width="192" height="280"></canvas>
+<button id="full">全螢幕</button>
+<script>
+(()=>{const m=document.getElementById('mini').getContext('2d'),btn=document.getElementById('full'),el=document.documentElement;
+btn.onclick=()=>{const tip=()=>say('這裡無法自動全螢幕。請下載檔案放到 https 網站，用 Safari「加入主畫面」後開啟。');
+ if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return}
+ const f=el.requestFullscreen||el.webkitRequestFullscreen;if(!f)return tip();try{const p=f.call(el);p&&p.catch(tip)}catch(e){tip()}};
+function mini(){requestAnimationFrame(mini);
+ const pts=C.line,xs=pts.map(p=>p[0]),top=pin[1]+20,lo=Math.min(...xs)-25,hi=Math.max(...xs)+25,k=Math.min(180/(hi-lo),260/(top+20));
+ const X=x=>96+(x-(lo+hi)/2)*k,Y=z=>270-(z+15)*k,dot=(x,z,r,c)=>{m.fillStyle=c;m.beginPath();m.arc(X(x),Y(z),r,0,7);m.fill()};
+ m.clearRect(0,0,192,280);m.lineCap=m.lineJoin='round';m.strokeStyle=C.fair[0];m.lineWidth=C.w*2*k;m.beginPath();pts.forEach((p,i)=>i?m.lineTo(X(p[0]),Y(p[1])):m.moveTo(X(p[0]),Y(p[1])));m.stroke();
+ C.traps.forEach(([x,z,r])=>dot(x,z,r*k,C.color));dot(pin[0],pin[1],7,'#e63946');
+ if(state!=='fly'&&state!=='done'){const h=heading();m.strokeStyle='#ffd23f';m.lineWidth=3;m.beginPath();m.moveTo(X(ball.x),Y(ball.z));m.lineTo(X(ball.x+Math.sin(h)*35),Y(ball.z+Math.cos(h)*35));m.stroke()}
+ dot(ball.x,ball.z,6,'#fff')}
+mini()})();
 </script>
 </body>
 </html>
