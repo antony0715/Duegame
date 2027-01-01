@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>全息掌控</title>
+<style>
+:root{--c:#5fe8ff;--a:#ffb547}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:#dffaff;overflow:hidden;touch-action:none;font-family:"Chakra Petch",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+button{font:inherit;color:inherit;cursor:pointer;background:rgba(20,120,160,.16);border:1px solid rgba(95,232,255,.45);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+#dock{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));display:none;gap:10px}
+#dock button{flex:1;height:64px;position:relative;letter-spacing:.1em}
+#dock button i{position:absolute;left:0;bottom:0;height:4px;width:calc(var(--p,0)*100%);background:var(--a)}
+#dock button.hot{background:rgba(95,232,255,.35)}
+#tip{position:fixed;top:calc(14px + env(safe-area-inset-top));left:16px;right:110px;font-size:14px;line-height:1.6;text-shadow:0 0 8px var(--c)}
+#cam{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;width:84px;border-radius:8px;transform:scaleX(-1);opacity:.35}
+#swap{position:fixed;right:12px;top:calc(132px + env(safe-area-inset-top));padding:8px 10px;font-size:12px;display:none}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;padding:0 24px 12vh;text-align:center}
+#start h1{font-size:34px;letter-spacing:.35em;text-shadow:0 0 18px var(--c)}
+#start button{padding:16px 44px;font-size:18px}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<video id="cam" playsinline muted></video>
+<div id="tip"></div>
+<button id="swap">左右對調</button>
+<div id="dock">
+  <button data-act="shape">換形態<i></i></button>
+  <button data-act="color">換能量色<i></i></button>
+  <button data-act="reset">重新聚合<i></i></button>
+</div>
+<div id="start">
+  <h1>全息掌控</h1>
+  <p id="msg">手機直立，手掌伸到前鏡頭前約 40 公分，掌心朝向螢幕。</p>
+  <button id="go">啟動手部連結</button>
+  <button id="touch">先用手指試玩</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<script>
+const $=s=>document.querySelector(s), V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const renderer=new THREE.WebGLRenderer({canvas:$('#gl'),antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(50,1,.1,100);
+cam.position.z=10;
+let W=1,H=1;
+function resize(){renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();H=2*10*Math.tan(25*Math.PI/180);W=H*cam.aspect}
+addEventListener('resize',resize);resize();
+
+const dot=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'#fff');r.addColorStop(.25,'rgba(255,255,255,.7)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+const glow={transparent:true,blending:THREE.AdditiveBlending,depthWrite:false};
+const COLORS=[0x5fe8ff,0xb48cff,0x6dffb0,0xffb547];let color=0,shape=0;
+const lineMat=new THREE.LineBasicMaterial({color:COLORS[0],opacity:.75,...glow});
+const ptMat=new THREE.PointsMaterial({color:COLORS[0],size:.13,map:dot,...glow});
+
+// 地面透視格線
+const grid=new THREE.GridHelper(40,40,0x1b6f8a,0x0b3442);grid.position.set(0,-H/2+1,-6);scene.add(grid);
+
+// 全息核心
+const core=new THREE.Group();scene.add(core);
+const geos=[new THREE.IcosahedronGeometry(1.25,1),new THREE.TorusKnotGeometry(.85,.26,80,10),new THREE.BoxGeometry(1.7,1.7,1.7,3,3,3)];
+const body=new THREE.LineSegments(new THREE.WireframeGeometry(geos[0]),lineMat);core.add(body);
+const rings=[1.75,2.05].map((r,i)=>{const m=new THREE.Mesh(new THREE.TorusGeometry(r,.012,6,90,Math.PI*(1.7-i*.5)),new THREE.MeshBasicMaterial({color:COLORS[0],...glow}));core.add(m);return m});
+const vel=V(), spin=V(.15,.35,0);
+
+// 粒子
+const N=1800,pos=new Float32Array(N*3),pv=new Float32Array(N*3),home=new Float32Array(N*3);
+for(let i=0;i<N;i++){const p=V(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize().multiplyScalar(1.4+Math.random()**3*3);p.toArray(home,i*3);p.toArray(pos,i*3)}
+const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));
+const cloud=new THREE.Points(pg,ptMat);cloud.frustumCulled=false;scene.add(cloud);
+function burst(at,power){for(let i=0;i<N*3;i+=3){const d=V(pos[i],pos[i+1],pos[i+2]).sub(at),l=d.length()+.3;d.multiplyScalar(power/(l*l));pv[i]+=d.x;pv[i+1]+=d.y;pv[i+2]+=d.z}}
+
+// 手
+const BONES=[0,1,1,2,2,3,3,4,0,5,5,6,6,7,7,8,5,9,9,10,10,11,11,12,9,13,13,14,14,15,15,16,13,17,0,17,17,18,18,19,19,20];
+const hands=[0,1].map(()=>{
+  const p=Array.from({length:21},()=>V()),t=p.map(()=>V());
+  const lg=new THREE.BufferGeometry().setFromPoints(BONES.map(()=>V()));
+  const jg=new THREE.BufferGeometry().setFromPoints(p);
+  const lines=new THREE.LineSegments(lg,lineMat),joints=new THREE.Points(jg,new THREE.PointsMaterial({color:0xffffff,size:.28,map:dot,...glow}));
+  const skin=new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array(BONES.length*3).fill().map(()=>V())),ptMat);
+  const g=new THREE.Group();g.add(lines,joints,skin);g.visible=false;g.children.forEach(c=>c.frustumCulled=false);scene.add(g);
+  return {p,t,g,lg,jg,skin,seen:0,pinch:false,held:false,fist:0,prev:V(),q:new THREE.Quaternion(),v:V(),mid:V()};
+});
+let flip=false;
+function onResults(r){
+  const v=$('#cam'),vw=v.videoWidth,vh=v.videoHeight,s=Math.max(W/vw,H/vh)*1.2,now=performance.now();
+  const used=new Set();
+  (r.multiHandLandmarks||[]).slice(0,2).forEach(lm=>{
+    const palm=Math.hypot((lm[9].x-lm[0].x)*vw,(lm[9].y-lm[0].y)*vh)/vh;
+    const depth=THREE.MathUtils.clamp((.2-palm)*12,-2.5,2); // 手越靠近螢幕，虛擬手越往裡伸
+    // 鏡頭座標轉成「你看出去」的座標：旋轉而非鏡射，右手仍是右手
+    const pts=lm.map(q=>V((.5-q.x)*vw*s*(flip?-1:1),(.5-q.y)*vh*s,q.z*vw*s+depth));
+    const free=[0,1].filter(i=>!used.has(i));
+    free.sort((a,b)=>(hands[a].g.visible?hands[a].p[0].distanceTo(pts[0]):99)-(hands[b].g.visible?hands[b].p[0].distanceTo(pts[0]):99));
+    const h=hands[free[0]];used.add(free[0]);
+    pts.forEach((q,i)=>h.t[i].copy(q));
+    if(!h.g.visible){h.p.forEach((q,i)=>q.copy(pts[i]));h.prev.copy(pts[9])}
+    h.g.visible=true;h.seen=now;
+  });
+}
+function orient(h){const y=h.p[9].clone().sub(h.p[0]).normalize(),x=h.p[5].clone().sub(h.p[17]);x.addScaledVector(y,-x.dot(y)).normalize();return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,x.clone().cross(y)))}
+
+let twoStart=0,scaleStart=1;
+function updateHand(h,dt,now){
+  if(now-h.seen>250){h.g.visible=false;h.pinch=h.held=false;return}
+  h.p.forEach((q,i)=>q.lerp(h.t[i],Math.min(1,.28+q.distanceTo(h.t[i])*.5))); // 靜止時穩、快動時跟手
+  const P=h.p,size=P[0].distanceTo(P[9])||1;
+  const la=h.lg.attributes.position,sk=h.skin.geometry.attributes.position;
+  BONES.forEach((b,i)=>la.setXYZ(i,P[b].x,P[b].y,P[b].z));
+  for(let i=0,k=0;i<BONES.length;i+=2)for(let j=1;j<=6;j++,k++){const m=P[BONES[i]].clone().lerp(P[BONES[i+1]],j/7);sk.setXYZ(k,m.x,m.y,m.z)}
+  P.forEach((q,i)=>h.jg.attributes.position.setXYZ(i,q.x,q.y,q.z));
+  la.needsUpdate=sk.needsUpdate=h.jg.attributes.position.needsUpdate=true;
+
+  h.v.copy(P[9]).sub(h.prev).divideScalar(Math.max(dt,.001));h.prev.copy(P[9]);
+  const open=[8,12,16,20].reduce((a,i)=>a+P[i].distanceTo(P[0]),0)/4/size;
+  if(open<1.15)h.fist=now;else if(open>1.7&&now-h.fist<450){h.fist=0;burst(P[9],1.1)} // 握拳後張開：爆開
+  const d=P[4].distanceTo(P[8])/size, was=h.pinch;
+  h.pinch=open>1.15&&(was?d<.55:d<.32);
+  h.mid.copy(P[4]).lerp(P[8],.5);
+  // 只比畫面上的距離，單鏡頭的深度不夠準
+  if(h.pinch&&!was&&Math.hypot(h.mid.x-core.position.x,h.mid.y-core.position.y)<2.2*core.scale.x){h.held=true;h.off=core.position.clone().sub(h.mid);h.q.copy(orient(h))}
+  if(!h.pinch)h.held=false;
+  // 快速揮動推開粒子
+  const speed=h.v.length();
+  if(speed>5)for(let i=0;i<N*3;i+=3){const dx=pos[i]-P[9].x,dy=pos[i+1]-P[9].y;if(dx*dx+dy*dy<2){pv[i]+=h.v.x*.01;pv[i+1]+=h.v.y*.01;pv[i+2]+=h.v.z*.005}}
+  if(!h.held&&speed>8&&Math.hypot(P[9].x-core.position.x,P[9].y-core.position.y)<1.6){vel.addScaledVector(h.v,.08).clampLength(0,14);spin.set(-h.v.y,h.v.x,0).multiplyScalar(.15)}
+}
+
+// 懸浮面板：食指停留 0.6 秒觸發，或手指直接點
+const btns=[...document.querySelectorAll('#dock button')];
+function act(a){
+  if(a==='shape'){shape=(shape+1)%3;body.geometry.dispose();body.geometry=new THREE.WireframeGeometry(geos[shape])}
+  if(a==='color'){color=(color+1)%4;[lineMat,ptMat,...rings.map(r=>r.material)].forEach(m=>m.color.setHex(COLORS[color]))}
+  if(a==='reset'){core.position.set(0,0,0);core.scale.setScalar(1);vel.set(0,0,0);pv.fill(0);pos.set(home)}
+  burst(core.position,.5);
+}
+btns.forEach(b=>b.onclick=()=>act(b.dataset.act));
+let dwell=null,dwellT=0;
+function panel(dt){
+  let hit=null;
+  for(const h of hands)if(h.g.visible&&!h.held){const s=h.p[8].clone().project(cam),x=(s.x+1)/2*innerWidth,y=(1-s.y)/2*innerHeight;
+    hit=btns.find(b=>{const r=b.getBoundingClientRect();return x>r.left&&x<r.right&&y>r.top-16&&y<r.bottom})||hit}
+  if(hit!==dwell){dwell=hit;dwellT=0}else if(hit&&dwellT>=0){dwellT+=dt;if(dwellT>.6){act(hit.dataset.act);dwellT=-1}}
+  btns.forEach(b=>{b.classList.toggle('hot',b===dwell);b.style.setProperty('--p',b===dwell?Math.max(0,dwellT/.6):0)});
+}
+
+// 觸控備援
+let last=null,tapT=0;
+const world=e=>V((e.clientX/innerWidth-.5)*W,(.5-e.clientY/innerHeight)*H,0);
+$('#gl').onpointerdown=e=>{last=world(e);if(performance.now()-tapT<300)burst(last,1.2);tapT=performance.now()};
+$('#gl').onpointermove=e=>{if(!last)return;const p=world(e),d=p.clone().sub(last);core.position.add(d);vel.copy(d).multiplyScalar(30).clampLength(0,14);spin.set(-d.y,d.x,0).multiplyScalar(12);last=p};
+onpointerup=onpointercancel=()=>last=null;
+
+let prevT=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=Math.min(.05,(now-prevT)/1000);prevT=now;
+  hands.forEach(h=>updateHand(h,dt,now));
+  const held=hands.filter(h=>h.held);
+  if(held.length===2){const d=held[0].mid.distanceTo(held[1].mid);if(!twoStart){twoStart=d;scaleStart=core.scale.x}
+    core.scale.setScalar(THREE.MathUtils.clamp(scaleStart*d/twoStart,.4,2.4));core.position.copy(held[0].mid).lerp(held[1].mid,.5);vel.set(0,0,0)}
+  else{
+    if(twoStart){twoStart=0;held.forEach(h=>{h.off=core.position.clone().sub(h.mid);h.q.copy(orient(h))})}
+    if(held.length){const h=held[0],to=h.mid.clone().add(h.off);vel.copy(to).sub(core.position).divideScalar(Math.max(dt,.001)).clampLength(0,14);core.position.copy(to);
+      const q=orient(h);core.quaternion.premultiply(q.clone().multiply(h.q.clone().invert()));h.q.copy(q);spin.set(0,0,0)}
+    else if(!last){core.position.addScaledVector(vel,dt);vel.multiplyScalar(.96);spin.lerp(V(.15,.35,0),.015);
+      [['x',W/2-1],['y',H/2-2],['z',3]].forEach(([a,m])=>{if(Math.abs(core.position[a])>m){core.position[a]=Math.sign(core.position[a])*m;vel[a]*=-.7;burst(core.position,.25)}})}
+  }
+  core.rotateX(spin.x*dt);core.rotateY(spin.y*dt);
+  rings.forEach((r,i)=>r.rotation.z+=dt*(i?-.7:1));
+  for(let i=0;i<N*3;i++){const c=core.position.getComponent(i%3);pv[i]+=(home[i]*core.scale.x+c-pos[i])*.004;pv[i]*=.94;pos[i]+=pv[i]*dt*8}
+  pg.attributes.position.needsUpdate=true;
+  panel(dt);
+  renderer.render(scene,cam);
+}
+requestAnimationFrame(loop);
+
+function enter(text){$('#start').style.display='none';$('#dock').style.display='flex';$('#tip').textContent=text}
+$('#touch').onclick=()=>enter('拖曳移動和甩出核心，連點兩下爆開粒子。');
+$('#go').onclick=async()=>{
+  const msg=$('#msg'),v=$('#cam');
+  try{
+    msg.textContent='連結中，第一次載入要等幾秒…';
+    v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}}});
+    await v.play();
+    const hs=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});
+    hs.setOptions({maxNumHands:2,modelComplexity:0,minDetectionConfidence:.6,minTrackingConfidence:.5});
+    hs.onResults(onResults);await hs.initialize();
+    const pump=async()=>{if(v.readyState>1)await hs.send({image:v});requestAnimationFrame(pump)};pump();
+    enter('捏住核心可抓取、轉手腕旋轉，兩手捏可縮放。揮手推開，握拳再張開引爆。');
+    $('#swap').style.display='block';
+  }catch(e){msg.textContent='鏡頭沒有啟動。請用 https 網址開啟、在 Safari 或 Chrome 允許相機後再按一次。'}
+};
+$('#swap').onclick=()=>flip=!flip;
+</script>
+</body>
+</html>
