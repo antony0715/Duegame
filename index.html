@@ -2,186 +2,138 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>體感運動島</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>環景槍戰</title>
+<meta name="claude:search" content="橫向第一人稱體感射擊遊戲。轉動手機環顧四周，用右側按鈕開槍擊退逼近的機器人。不支援感應器時可用手指拖曳視角。">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#123a63;font-family:"Microsoft JhengHei","PingFang TC",sans-serif;color:#fff}
-canvas{display:block;width:100%;height:100%}
-video{position:fixed;right:10px;bottom:10px;width:22vw;max-width:240px;transform:scaleX(-1);border:3px solid #fff;border-radius:10px}
-#bar{position:fixed;left:10px;bottom:10px;background:#123a63cc;padding:8px 12px;border-radius:10px;font-size:14px}
-#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#123a63;text-align:center;padding:20px}
-button{font:inherit;font-size:22px;padding:12px 34px;border:0;border-radius:40px;background:#ffd23f;color:#123a63;font-weight:bold;cursor:pointer}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font-family:system-ui,"PingFang TC","Noto Sans TC",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#hud{position:fixed;top:12px;left:max(18px,env(safe-area-inset-left));right:max(18px,env(safe-area-inset-right));display:flex;justify-content:space-between;font-weight:800;font-size:19px;text-shadow:0 1px 3px #000;pointer-events:none}
+#fire{position:fixed;right:max(22px,env(safe-area-inset-right));top:42%;width:96px;height:96px;border-radius:50%;border:4px solid #fff;background:#e63946cc;color:#fff;font:800 22px system-ui;touch-action:none}
+#joy{position:fixed;left:max(28px,env(safe-area-inset-left));bottom:28px;width:130px;height:130px;border-radius:50%;background:#fff3;border:2px solid #fff8;touch-action:none}
+#knob{position:absolute;left:37px;top:37px;width:52px;height:52px;border-radius:50%;background:#fff9;pointer-events:none}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;background:#1b1f3bf2;text-align:center;padding:12px;overflow:auto}
+h1{margin:0;font-size:30px}p{margin:0;max-width:480px;line-height:1.5}
+.b{font:800 18px system-ui;border:0;border-radius:10px;padding:12px;width:260px;background:#ffd23f;color:#1b1f3b}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<video id="v" playsinline muted></video>
-<label id="bar">防抖強度 <input id="sm" type="range" min="0" max="90" value="45"></label>
-<div id="start">
-  <h1>體感運動島</h1>
-  <p>站遠一點讓鏡頭拍到上半身，最好拍到全身。周圍請淨空。</p>
-  <button id="go">開啟鏡頭</button>
-  <p id="msg" role="status"></p>
+<div id="hud"><span id="hp"></span><span id="sc"></span><span id="am"></span></div>
+<button id="fire">射擊</button>
+<div id="joy"><div id="knob"></div></div>
+<div id="menu">
+<h1>環景槍戰</h1>
+<p id="msg">機器人會從四面八方走過來。轉動手機找到它們，按右側按鈕開槍。<br>請關閉直向鎖定、把手機橫放，並確認四周空曠。</p>
+<button class="b" id="go">開始（體感）</button>
+<button class="b" id="drag">用手指拖曳玩</button>
 </div>
-<script type="module">
-const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=$('v');
-const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
-let W,H,model,pts=null,prev=null,lastVideo=-1,scene='menu',score=0,left=0,items=[],spawn=0,hold={},lastT=0,invuln=0,best={};
-try{best=JSON.parse(localStorage.getItem('motionBest'))||{}}catch{}
-const GAMES={balloon:['打氣球','用手或腳碰氣球'],tennis:['網球對打','球變大到圈圈時，朝它揮手'],dodge:['閃避球','移動身體躲開紅球']};
-
-function resize(){W=cv.width=innerWidth;H=cv.height=innerHeight}
-addEventListener('resize',resize);resize();
-
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d'),rad=Math.PI/180;
+let W,H,F,mode,cam=null,yaw=0,pitch=0,foes=[],score,hp,ammo=8,reloading=0,recoil=0,hurt=0,playing=false,prev=0,next=0,ac;
+function size(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);F=Math.max(W,H)*.62}
+addEventListener('resize',size);size();
+function onOri(e){
+ if(e.alpha===null||e.beta===null)return;
+ const a=e.alpha*rad,b=e.beta*rad,c=e.gamma*rad,cA=Math.cos(a),sA=Math.sin(a),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(c),sG=Math.sin(c);
+ const x=[cA*cG-sA*sB*sG,sA*cG+cA*sB*sG,-cB*sG],y=[-cB*sA,cA*cB,sB],
+ f=[-(cA*sG+cG*sA*sB),-(sA*sG-cA*cG*sB),-cB*cG];
+ const o=(((screen.orientation?screen.orientation.angle:window.orientation)||0)*rad),co=Math.cos(o),so=Math.sin(o);
+ cam={f,r:x.map((v,i)=>v*co-y[i]*so),u:x.map((v,i)=>v*so+y[i]*co)};
+}
+function dragCam(){const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);cam={f:[sy*cp,cy*cp,sp],r:[cy,-sy,0],u:[-sy*sp,-cy*sp,cp]}}
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const view=(x,y,z)=>{const p=[x-px,y-py,z-1.6];return[dot(p,cam.r),dot(p,cam.u),dot(p,cam.f)]};
+const scr=v=>[W/2+v[0]/v[2]*F,H/2-v[1]/v[2]*F];
+function clip(pts,val){const o=[];pts.forEach((a,i)=>{const b=pts[(i+1)%pts.length],va=val(a),vb=val(b);if(va>0)o.push(a);if(va>0!==vb>0){const t=va/(va-vb);o.push(a.map((n,k)=>n+(b[k]-n)*t))}});return o}
+function path(p,color){if(p.length<3)return;g.fillStyle=color;g.beginPath();p.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.fill()}
+const quad=(pts,color)=>path(clip(pts.map(p=>view(...p)),v=>v[2]-.1).map(scr),color);
+const blocks=[];for(let i=0;i<14;i++){const a=i/14*6.283,d=26+(i%3)*5;blocks.push([Math.sin(a)*d,Math.cos(a)*d,3+(i*7)%8])}
+function world(){
+ g.fillStyle='#6fa8dc';g.fillRect(0,0,W,H);
+ path(clip([[0,0],[W,0],[W,H],[0,H]],p=>-(cam.f[2]+cam.r[2]*(p[0]-W/2)/F+cam.u[2]*(H/2-p[1])/F)),'#8a7f6a');
+ for(let i=-30;i<=30;i+=5){quad([[i,-30,0],[i+.08,-30,0],[i+.08,30,0],[i,30,0]],'#6d6453');quad([[-30,i,0],[30,i,0],[30,i+.08,0],[-30,i+.08,0]],'#6d6453')}
+ blocks.forEach(([x,y,h],i)=>{const d=Math.hypot(x,y),sx=y/d*2.5,sy=-x/d*2.5;
+  quad([[x-sx,y-sy,0],[x+sx,y+sy,0],[x+sx,y+sy,h],[x-sx,y-sy,h]],['#4b5570','#5d6785','#39425c'][i%3])});
+}
+function parts(e){
+ const d=Math.hypot(e.x-px,e.y-py)||1,sx=(e.y-py)/d,sy=-(e.x-px)/d;
+ const box=(o,w,z0,z1,c)=>quad([[e.x+sx*(o-w),e.y+sy*(o-w),z0],[e.x+sx*(o+w),e.y+sy*(o+w),z0],[e.x+sx*(o+w),e.y+sy*(o+w),z1],[e.x+sx*(o-w),e.y+sy*(o-w),z1]],c);
+ box(-.22,.13,0,.8,'#222');box(.22,.13,0,.8,'#222');box(0,.45,.8,1.6,e.flash>0?'#fff':'#c1121f');box(0,.28,1.65,2.15,'#adb5bd');box(0,.2,1.87,2,'#ffea00');
+}
+function spawn(){const a=Math.random()*6.283;foes.push({x:px+Math.sin(a)*20,y:py+Math.cos(a)*20,hp:2,flash:0})}
+function beep(f,len,type){try{const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime;o.type=type||'square';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(40,t+len);v.gain.setValueAtTime(.2,t);v.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(v).connect(ac.destination);o.start();o.stop(t+len)}catch(e){}}
+function shoot(){
+ if(!playing||reloading>0)return;
+ ammo--;recoil=1;beep(220,.15,'sawtooth');navigator.vibrate&&navigator.vibrate(40);
+ let hit=null,z=1e9;
+ for(const e of foes){const a=view(e.x,e.y,0),b=view(e.x,e.y,2.15);if(a[2]<.5||b[2]<.5)continue;
+  const p=scr(a),q=scr(b),dx=q[0]-p[0],dy=q[1]-p[1];
+  const t=Math.max(0,Math.min(1,((W/2-p[0])*dx+(H/2-p[1])*dy)/(dx*dx+dy*dy)));
+  if(Math.hypot(W/2-p[0]-dx*t,H/2-p[1]-dy*t)<F*.45/a[2]+6&&a[2]<z){z=a[2];hit={e,head:t>.76}}}
+ if(hit){hit.e.hp-=hit.head?2:1;hit.e.flash=.12;if(hit.e.hp<=0){score+=hit.head?20:10;foes.splice(foes.indexOf(hit.e),1);beep(900,.2)}}
+ if(!ammo)reloading=1.3;
+}
+function gun(){
+ const s=Math.min(W,H)/400,dip=reloading>0?110:0;
+ g.save();g.translate(W*.66,H+dip*s);g.scale(s,s);g.translate(recoil*14,recoil*18);g.rotate(recoil*.15);
+ path([[10,0],[-10,-70],[45,-95],[100,0]],'#d9a47b');
+ path([[-5,-60],[-75,-150],[-42,-168],[35,-90]],'#2b2d33');
+ path([[-75,-150],[-82,-165],[-52,-180],[-42,-168]],'#55585f');
+ if(recoil>.6)path([[-90,-180],[-130,-178],[-100,-195],[-115,-235],[-82,-200],[-60,-225],[-68,-185]],'#ffd23f');
+ g.restore();
+}
+function frame(now){
+ requestAnimationFrame(frame);
+ const dt=Math.min(.05,(now-prev)/1000);prev=now;
+ if(!cam)return;
+ if(playing){
+  const n=Math.hypot(cam.r[0],cam.r[1])||1,rx=cam.r[0]/n,ry=cam.r[1]/n,v=5*dt;
+  px=Math.max(-18,Math.min(18,px+(rx*jx-ry*jy)*v));py=Math.max(-18,Math.min(18,py+(ry*jx+rx*jy)*v));
+  next-=dt;if(next<=0){spawn();next=Math.max(1,3-score/150)}
+  if(reloading>0){reloading-=dt;if(reloading<=0)ammo=8}
+  for(const e of [...foes]){const d=Math.hypot(e.x-px,e.y-py)||1,step=(1.4+score/300)*dt;e.x-=(e.x-px)/d*step;e.y-=(e.y-py)/d*step;e.flash-=dt;
+   if(d<1.5){foes.splice(foes.indexOf(e),1);hp-=20;hurt=1;beep(120,.4)}}
+  if(hp<=0){playing=false;$('menu').style.display='flex';$('msg').textContent='你被包圍了！得分 '+score}
+ }
+ world();
+ foes.sort((a,b)=>Math.hypot(b.x-px,b.y-py)-Math.hypot(a.x-px,a.y-py)).forEach(parts);
+ g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(W/2,H/2,11,0,7);g.moveTo(W/2-18,H/2);g.lineTo(W/2+18,H/2);g.moveTo(W/2,H/2-18);g.lineTo(W/2,H/2+18);g.stroke();
+ for(let i=0;i<72;i+=1){}
+ g.fillStyle='#0008';g.beginPath();g.arc(70,100,52,0,7);g.fill();
+ const h=Math.atan2(cam.f[0],cam.f[1]);
+ for(const e of foes){const a=Math.atan2(e.x-px,e.y-py)-h,d=Math.min(48,Math.hypot(e.x-px,e.y-py)*2.4);g.fillStyle='#ff4d5a';g.fillRect(68+Math.sin(a)*d,98-Math.cos(a)*d,5,5)}
+ g.fillStyle='#fff';g.fillRect(68,98,5,5);
+ gun();recoil=Math.max(0,recoil-dt*6);
+ if(hurt>0){g.fillStyle=`rgba(255,0,0,${hurt*.5})`;g.fillRect(0,0,W,H);hurt-=dt*2}
+ if(playing){$('hp').textContent='生命 '+hp;$('sc').textContent='得分 '+score;$('am').textContent=reloading>0?'換彈中…':'子彈 '+ammo+'/8'}
+}
+let px=0,py=0,jx=0,jy=0,jid=null;
+const joy=$('joy');
+function stick(e){const b=joy.getBoundingClientRect();let x=(e.clientX-b.left-65)/50,y=(e.clientY-b.top-65)/50;const m=Math.max(1,Math.hypot(x,y));x/=m;y/=m;jx=x;jy=-y;$('knob').style.transform=`translate(${x*40}px,${y*40}px)`}
+function release(e){if(e.pointerId!==jid)return;jid=null;jx=jy=0;$('knob').style.transform=''}
+joy.addEventListener('pointerdown',e=>{e.preventDefault();jid=e.pointerId;joy.setPointerCapture(jid);stick(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)stick(e)});
+joy.addEventListener('pointerup',release);joy.addEventListener('pointercancel',release);
+function start(){px=py=0;score=0;hp=100;ammo=8;reloading=0;foes=[];next=0;playing=true;$('menu').style.display='none'}
+function prep(){
+ try{ac=ac||new AudioContext();ac.resume()}catch(e){}
+ try{const p=document.documentElement.requestFullscreen?.();p&&p.then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}
+}
 $('go').onclick=async()=>{
-  const msg=$('msg');$('go').disabled=true;
-  try{
-    msg.textContent='開啟鏡頭中…';
-    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'}});
-    await video.play();
-    msg.textContent='下載體感模型中，第一次需要一點時間…';
-    const {FilesetResolver,PoseLandmarker}=await import(CDN+'/vision_bundle.mjs');
-    const files=await FilesetResolver.forVisionTasks(CDN+'/wasm');
-    const make=delegate=>PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numPoses:1});
-    model=await make('GPU').catch(()=>make('CPU'));
-    $('start').style.display='none';
-    requestAnimationFrame(loop);
-  }catch(e){
-    msg.textContent='無法啟動：'+e.message+'。請確認已允許鏡頭、網路正常，再按一次。';
-    $('go').disabled=false;
-  }
+ const D=window.DeviceOrientationEvent;
+ try{if(!D)throw 0;if(D.requestPermission&&await D.requestPermission()!=='granted')throw 0}
+ catch(e){$('msg').textContent='無法取得動作感應權限，請用瀏覽器直接開啟並按允許。';return}
+ prep();mode='motion';cam=null;addEventListener('deviceorientation',onOri);
+ setTimeout(()=>{if(mode!=='motion')return;cam?start():$('msg').textContent='讀不到感應器。請用 https 網址直接開啟，或先用手指拖曳玩。'},900);
 };
-
-// 影像座標轉畫面座標（左右鏡像，像照鏡子）
-function track(now){
-  if(video.currentTime===lastVideo)return;
-  lastVideo=video.currentTime;
-  const lm=model.detectForVideo(video,now).landmarks[0];
-  prev=pts;
-  if(!lm){pts=null;return}
-  const vw=video.videoWidth,vh=video.videoHeight,s=Math.min(W/vw,H/vh),k=$('sm').value/100;
-  pts=lm.map((p,i)=>{
-    let x=(W-vw*s)/2+(1-p.x)*vw*s, y=(H-vh*s)/2+p.y*vh*s;
-    const o=prev&&prev[i];
-    if(o){const a=Math.min(1,1-k+Math.hypot(x-o.x,y-o.y)/(H*.15));x=o.x+(x-o.x)*a;y=o.y+(y-o.y)*a}
-    const dt=Math.max(.016,(now-(o?o.t:now))/1000);
-    return {x,y,t:now,v:o?Math.hypot(x-o.x,y-o.y)/dt:0,ok:(p.visibility??1)>.5&&p.x>0&&p.x<1&&p.y>0&&p.y<1};
-  });
-}
-
-const circle=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
-const text=(s,x,y,size,c='#fff')=>{g.fillStyle=c;g.font=`bold ${size}px "Microsoft JhengHei",sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y)};
-const unit=()=>pts?Math.max(25,Math.hypot(pts[11].x-pts[12].x,pts[11].y-pts[12].y)):80;
-
-function limb(ids,w,color){
-  if(!ids.every(i=>pts[i].ok))return;
-  g.strokeStyle=color;g.lineWidth=w;g.lineCap=g.lineJoin='round';g.beginPath();
-  ids.forEach((i,n)=>n?g.lineTo(pts[i].x,pts[i].y):g.moveTo(pts[i].x,pts[i].y));g.stroke();
-}
-// 遊戲角色：每個關節直接跟著玩家
-function avatar(){
-  if(!pts)return;
-  const u=unit(),mid=(a,b)=>({x:(pts[a].x+pts[b].x)/2,y:(pts[a].y+pts[b].y)/2});
-  g.globalAlpha=invuln>0?.5:1;
-  limb([23,25,27],u*.28,'#28517f');limb([24,26,28],u*.28,'#28517f');
-  const s=mid(11,12),h=pts[23].ok&&pts[24].ok?mid(23,24):{x:s.x,y:s.y+u*1.4};
-  g.strokeStyle='#ff6b4a';g.lineWidth=u*.8;g.lineCap='round';g.beginPath();g.moveTo(s.x,s.y+u*.2);g.lineTo(h.x,h.y);g.stroke();
-  limb([11,13,15],u*.22,'#ff8f70');limb([12,14,16],u*.22,'#ff8f70');
-  for(const i of [15,16,27,28])if(pts[i].ok)circle(pts[i].x,pts[i].y,u*(i<20?.2:.18),i<20?'#ffd9b3':'#fff');
-  const n=pts[0],r=u*.48;
-  circle(n.x,n.y,r,'#ffd9b3');
-  g.fillStyle='#4a2c1a';g.beginPath();g.arc(n.x,n.y-r*.15,r*1.02,Math.PI,0);g.fill();
-  circle(n.x-r*.35,n.y+r*.1,r*.1,'#123a63');circle(n.x+r*.35,n.y+r*.1,r*.1,'#123a63');
-  g.strokeStyle='#123a63';g.lineWidth=3;g.beginPath();g.arc(n.x,n.y+r*.3,r*.3,.3,2.8);g.stroke();
-  g.globalAlpha=1;
-}
-
-// 手停在按鈕上一秒即選取（也可用滑鼠點）
-let buttons=[];
-function button(id,label,x,y,r,action,dt){
-  buttons.push({x,y,r,action});
-  const on=pts&&[15,16,19,20].some(i=>pts[i].ok&&Math.hypot(pts[i].x-x,pts[i].y-y)<r);
-  hold[id]=on?(hold[id]||0)+dt:0;
-  circle(x,y,r,'#ffd23f');text(label,x,y,r*.34,'#123a63');
-  if(on){g.strokeStyle='#fff';g.lineWidth=8;g.beginPath();g.arc(x,y,r+6,-1.57,-1.57+hold[id]*6.28);g.stroke()}
-  if(hold[id]>=1){hold={};action()}
-}
-cv.onclick=e=>{const b=buttons.find(b=>Math.hypot(e.clientX-b.x,e.clientY-b.y)<b.r);if(b){hold={};b.action()}};
-function start(id){scene=id;score=0;left=48;items=[];spawn=3;invuln=0}
-function end(){
-  if(score>(best[scene]||0)){best[scene]=score;try{localStorage.setItem('motionBest',JSON.stringify(best))}catch{}}
-  scene='over:'+scene;items=[];
-}
-
-function play(dt){
-  left-=dt;invuln-=dt;spawn-=dt;
-  if(left>45){text(GAMES[scene][1],W/2,H*.2,Math.min(30,W/18));text(Math.ceil(left-45),W/2,H*.4,90);return}
-  const u=unit(),rand=(a,b)=>a+Math.random()*(b-a),cx=pts?(pts[11].x+pts[12].x)/2:W/2,sy=pts?(pts[11].y+pts[12].y)/2:H/2;
-  if(spawn<=0){
-    if(scene==='balloon'){items.push({x:rand(.15,.85)*W,y:H+40,vy:-H*rand(.16,.3),r:Math.max(28,u*.35),c:['#ff4d8d','#ffd23f','#7be04a'][items.length%3]});spawn=.7}
-    if(scene==='tennis'){items.push({x:cx+(Math.random()<.5?-1:1)*u*rand(.7,1.5),y:sy+u*rand(-.8,.7),z:0});spawn=1.8}
-    if(scene==='dodge'){const side=Math.random()<.5?-1:1;items.push({x:side<0?-30:W+30,y:sy+u*rand(-.9,1),vx:-side*W*rand(.25,.42),r:Math.max(20,u*.25)});spawn=1.2}
-  }
-  const hit=(o,ids,r)=>pts&&ids.find(i=>pts[i].ok&&Math.hypot(pts[i].x-o.x,pts[i].y-o.y)<r);
-  for(const o of items){
-    if(scene==='balloon'){
-      o.y+=o.vy*dt;circle(o.x,o.y,o.r,o.c);
-      if(hit(o,[15,16,19,20,27,28,31,32],o.r+u*.15)!==undefined){score++;o.dead=true}
-      if(o.y<-o.r)o.dead=true;
-    }else if(scene==='tennis'){
-      if(o.back){o.z-=dt*1.6;o.y-=H*.4*dt;if(o.z<=0)o.dead=true}
-      else{
-        o.z+=dt*.55;
-        g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(o.x,o.y,u*.45,0,7);g.stroke();
-        if(o.z>.75){const i=hit(o,[15,16,19,20],u*.6);if(i!==undefined&&pts[i].v>u*2){o.back=true;score++}}
-        if(o.z>1.2)o.dead=true;
-      }
-      circle(o.x,o.y,u*(.08+.32*Math.max(0,o.z)),'#d8f34e');
-    }else{
-      o.x+=o.vx*dt;circle(o.x,o.y,o.r,'#e8263f');
-      if(invuln<=0&&hit(o,[0,11,12,13,14,23,24],o.r+u*.3)!==undefined){score=Math.max(0,score-3);invuln=1.2;o.dead=true}
-      if(o.x<-40||o.x>W+40){o.dead=true;if(pts)score++}
-    }
-  }
-  items=items.filter(o=>!o.dead);
-  text(`分數 ${score}　剩 ${Math.max(0,Math.ceil(left))} 秒`,W/2,34,28);
-  if(left<=0)end();
-}
-
-let cross=0;
-function loop(now){
-  const dt=Math.min(.05,(now-lastT)/1000||0);lastT=now;
-  track(now);
-  g.fillStyle='#58b9ee';g.fillRect(0,0,W,H);
-  g.fillStyle='#4fae55';g.fillRect(0,H*.72,W,H*.28);
-  circle(W*.15,H*.95,H*.28,'#5fc064');circle(W*.85,H*1.02,H*.33,'#46a04c');
-  buttons=[];
-  avatar();
-  const r=Math.max(38,Math.min(W/9,H/9,80));
-  if(scene==='menu'){
-    text('舉手停在圓圈上選遊戲',W/2,H*.08,Math.min(30,W/16));
-    Object.keys(GAMES).forEach((id,i)=>{
-      const x=W*[.18,.5,.82][i],y=H*(i===1?.22:.38);
-      button(id,GAMES[id][0],x,y,r,()=>start(id),dt);
-      text('最高 '+(best[id]||0),x,y+r+18,18);
-    });
-  }else if(scene.startsWith('over:')){
-    const id=scene.slice(5);
-    text(`時間到！得分 ${score}`,W/2,H*.16,Math.min(44,W/12));
-    button('again','再玩一次',W*.22,H*.4,r,()=>start(id),dt);
-    button('menu','回選單',W*.78,H*.4,r,()=>scene='menu',dt);
-  }else{
-    play(dt);
-    // 雙手在胸前交叉停 1.5 秒返回選單
-    const u=unit(),x=pts&&pts[15].ok&&pts[16].ok&&Math.hypot(pts[15].x-pts[16].x,pts[15].y-pts[16].y)<u*.45;
-    cross=x?cross+dt:0;
-    text('雙手交叉停住：回選單',W/2,66,16);
-    if(cross>1.5){cross=0;scene='menu';items=[]}
-  }
-  if(!pts)text('看不到人，請退後一點',W/2,H*.6,26);
-  requestAnimationFrame(loop);
-}
+$('drag').onclick=()=>{prep();mode='drag';removeEventListener('deviceorientation',onOri);yaw=pitch=0;dragCam();start()};
+$('fire').addEventListener('pointerdown',e=>{e.preventDefault();shoot()});
+let last=null;
+cv.addEventListener('pointerdown',e=>{last=[e.pointerId,e.clientX,e.clientY]});
+cv.addEventListener('pointermove',e=>{if(mode!=='drag'||!last||e.pointerId!==last[0])return;yaw-=(e.clientX-last[1])/F;pitch=Math.max(-1.2,Math.min(1.2,pitch+(e.clientY-last[2])/F));last=[e.pointerId,e.clientX,e.clientY];dragCam()});
+addEventListener('pointerup',e=>{if(last&&e.pointerId===last[0])last=null});
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>
