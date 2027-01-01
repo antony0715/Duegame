@@ -2,243 +2,308 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600&display=swap" rel="stylesheet">
-<title>能量守城</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>機關盒</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
 <style>
-*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;background:#e8e4dc;color:#23303f;overflow:hidden;touch-action:none;font-family:"Noto Serif TC","Songti TC",serif}
-#gl{position:fixed;inset:0;width:100%;height:100%}
-button{font:inherit;color:inherit;background:rgba(255,255,255,.55);border:1px solid rgba(35,48,63,.25);border-radius:999px;padding:8px 16px}
-#hud{position:fixed;top:calc(14px + env(safe-area-inset-top));left:18px;font-size:17px;line-height:1.9;letter-spacing:.08em;pointer-events:none}
-#tools{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;font-size:12px;z-index:3}
-#cam{width:80px;border-radius:12px;transform:scaleX(-1);opacity:.7}
-#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:28px;text-align:center;background:rgba(232,228,220,.9);z-index:2}
-#start h1{font-size:34px;font-weight:600;letter-spacing:.5em;padding-left:.5em}
-#start p{line-height:2.2;letter-spacing:.06em}
-#go{background:#23303f;color:#f3f0e9;padding:13px 40px}
+html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle,#2a2119,#0c0a08);color:#f1e3c4;font:15px serif;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#hand{pointer-events:none}
+#hint{position:fixed;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;text-align:center;pointer-events:none;text-shadow:0 1px 4px #000}
+.bar{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px}
+button{background:#3b2d1c;color:inherit;border:1px solid #b8924a;border-radius:8px;padding:10px 14px;font:inherit}
+video{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:96px;transform:scaleX(-1);border-radius:8px;opacity:.7;pointer-events:none}
+#hint{transition:opacity .6s}#hint.off{opacity:0}
+.bar{left:auto;right:10px;top:calc(56px + env(safe-area-inset-top));bottom:auto;flex-direction:column}
+.bar[hidden]{display:none}
+#menu{position:fixed;right:10px;top:calc(8px + env(safe-area-inset-top));width:40px;height:40px;padding:0;opacity:.45}
+video{width:2px;opacity:0}
 </style>
 </head>
 <body>
-<canvas id="gl"></canvas>
-<div id="hud"></div>
-<div id="tools">
-  <button id="full">全螢幕</button>
-  <button id="eye">隱藏鏡頭畫面</button>
-  <button id="swap">左右對調</button>
-  <video id="cam" playsinline muted></video>
-</div>
-<div id="start">
-  <h1>能量守城</h1>
-  <p id="msg">捏住蓄能，甩手放開丟出去<br>雙手捏住拉開做大球<br>張掌格擋，揮掌推開</p>
-  <button id="go">用手玩</button>
-  <button id="touch">用觸控試玩</button>
-</div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<canvas id="c"></canvas><canvas id="hand"></canvas>
+<div id="hint"></div>
+<video id="v" playsinline muted></video>
+<button id="menu" aria-label="選單">☰</button>
+<div class="bar" hidden><button id="full">全螢幕</button><button id="cam">啟動鏡頭</button><button id="again">重來</button><button id="zin">＋</button><button id="zout">－</button><button id="home">置中</button><button id="help">提示</button></div>
 <script>
-const $=s=>document.querySelector(s),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
-const renderer=new THREE.WebGLRenderer({canvas:$('#gl'),antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
-const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xe8e4dc,11,44);scene.background=new THREE.Color(0xe8e4dc);
-scene.add(new THREE.HemisphereLight(0xfffaf0,0x8d8778,.85));
-const sun=new THREE.DirectionalLight(0xffe2bd,.65);sun.position.set(-5,8,6);scene.add(sun);
-const cam=new THREE.PerspectiveCamera(60,1,.1,100);cam.position.z=10;
-let W=1,H=1;
-const add=o=>(scene.add(o),o);
-const glow=(c,o=.9)=>({color:c,transparent:true,opacity:o,depthWrite:false});
-const matte=(c,rough=.75,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal,flatShading:false});
-const lines=(pts,c)=>new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial(glow(c)));
-
-// 石廊
-let room;
-function buildRoom(){
-  if(room){scene.remove(room);room.traverse(o=>o.geometry&&o.geometry.dispose())}
-  room=add(new THREE.Group());
-  const x=W/2+.5,y=H/2,stone=matte(0xd6cfc0,.95);
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(W*3,60).rotateX(-Math.PI/2),matte(0xcbc3b2,1));floor.position.set(0,-y,-22);room.add(floor);
-  for(let z=-4;z>=-36;z-=6.4){
-    const arch=new THREE.Mesh(new THREE.TorusGeometry(x,.28,8,48,Math.PI),stone);arch.position.set(0,y*.35,z);room.add(arch);
-    [-x,x].forEach(px=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(.28,.34,y*1.35,16),stone);c.position.set(px,-y*.325,z);room.add(c)});
-  }
-  const moon=new THREE.Mesh(new THREE.CircleGeometry(3.2,64),new THREE.MeshBasicMaterial({color:0xe7b995,fog:false}));moon.position.set(0,1.5,-42);room.add(moon);
+'use strict';
+const $=id=>document.getElementById(id), T=THREE, video=$('v'), hc=$('hand'), ctx=hc.getContext('2d');
+const renderer=new T.WebGLRenderer({canvas:$('c'),alpha:true,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+const scene=new T.Scene(), camera=new T.PerspectiveCamera(40,1,.1,100);
+scene.add(new T.HemisphereLight(0xfff1d6,0x2a1c10,.9));
+const sun=new T.DirectionalLight(0xffffff,.8);sun.position.set(3,5,6);scene.add(sun);
+function resize(){
+  camera.aspect=innerWidth/innerHeight;
+  aim();camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false);
+  hc.width=innerWidth;hc.height=innerHeight;
 }
-function resize(){renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();H=20*Math.tan(Math.PI/6);W=H*cam.aspect;buildRoom()}
+let zoom=1, panX=0, panY=0;
+function aim(){camera.position.set(panX,panY,Math.max(10,8/camera.aspect)/zoom)}
+function view(f,dx,dy){
+  zoom=T.MathUtils.clamp(zoom*f,.5,3);
+  const u=camera.position.z*.728/innerHeight;
+  panX=T.MathUtils.clamp(panX-dx*u,-3,3);panY=T.MathUtils.clamp(panY+dy*u,-3,3);aim();
+}
 addEventListener('resize',resize);resize();
 
-const BONES=[0,1,1,2,2,3,3,4,0,5,5,6,6,7,7,8,5,9,9,10,10,11,11,12,9,13,13,14,14,15,15,16,13,17,0,17,17,18,18,19,19,20];
-const ball=(r,c)=>new THREE.Mesh(new THREE.SphereGeometry(r,24,18),matte(c,.4,.15));
-const up=V(0,1,0),seg=new THREE.CylinderGeometry(.075,.09,1,12),ink=matte(0x2f4156,.45,.25),brass=matte(0xc8953d,.3,.6);
-const hands=[0,1].map(()=>{
-  const p=Array.from({length:21},()=>V());
-  const bones=add(new THREE.Group());for(let i=0;i<BONES.length;i+=2)bones.add(new THREE.Mesh(seg,ink));
-  const tips=p.map((_,i)=>add(new THREE.Mesh(new THREE.SphereGeometry(i%4===0&&i?.15:.11,16,12),i%4===0&&i?brass:ink)));
-  const shield=add(new THREE.Mesh(new THREE.RingGeometry(1.2,1.25,64),new THREE.MeshBasicMaterial(glow(0x4f8270))));
-  const orb=add(ball(.32,0xd9a441));
-  const h={p,t:p.map(()=>V()),bones,tips,shield,orb,seen:-999,on:false,pinch:false,open:false,charge:0,mid:V(),hist:[],peak:V(),peakT:0,prevZ:0};
-  return h;
-});
-let flip=false;
+const mat=(color,metalness=.75,roughness=.35)=>new T.MeshStandardMaterial({color,metalness,roughness});
+const wood=0x4a2c17, brass=0xc9a04e, steel=0xaeb4bd, dark=0x1b120b;
+function mesh(geo,color,parent,x=0,y=0,z=0){
+  const m=new T.Mesh(geo,mat(color));m.position.set(x,y,z);parent.add(m);return m;
+}
+const B=(w,h,d)=>new T.BoxGeometry(w,h,d);
+const C=(r,h)=>new T.CylinderGeometry(r,r,h,32).rotateX(Math.PI/2);
+function label(text,w,h,parent,x,y,z){
+  const cv=document.createElement('canvas');cv.width=256;cv.height=Math.round(256*h/w);
+  const g=cv.getContext('2d'), tex=new T.CanvasTexture(cv);
+  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,transparent:true}));
+  m.position.set(x,y,z);parent.add(m);
+  m.set=s=>{g.clearRect(0,0,cv.width,cv.height);g.fillStyle='#f6d98b';g.textAlign='center';g.textBaseline='middle';
+    g.font=`bold ${Math.min(cv.height*.75,cv.width/s.length*1.3)}px serif`;g.fillText(s,cv.width/2,cv.height/2);tex.needsUpdate=true};
+  m.set(text);return m;
+}
+
+let rings, tiles, box, parts, stage, won, code, order, pressed, gem, lid, cover;
+const HINTS=['頂面有東西可以拔出來','正面有一片蓋板能滑動','解出甲乙丙，撥到對應的轉輪','點一下圓環轉一格；外環會帶動中環，中環會帶動內環。三個紅點都要朝上','盒底有三條線索，推出背面按鈕的順序','點頂面方格會翻轉自己和上下左右，讓九格全部亮起','盒子打開了！'];
+let fade;
+function say(s){
+  const h=$('hint');h.textContent=s||(won?HINTS[6]:`機關 ${stage+1} / 6`);h.classList.remove('off');
+  clearTimeout(fade);fade=setTimeout(()=>h.classList.add('off'),s?5000:2000);
+}
+function advance(n){stage=n;say();navigator.vibrate&&navigator.vibrate(40)}
+
+function turn(i){for(const j of[i,i+1])if(rings[j])rings[j].userData.n++}
+function flip(i){
+  tiles.forEach((t,j)=>{if(Math.abs(i%3-j%3)+Math.abs(Math.floor(i/3)-Math.floor(j/3))<2){
+    const u=t.userData;u.on=!u.on;u.m.material.color.setHex(u.on?0xffd45e:0x3a2a18);u.m.material.emissive.setHex(u.on?0x6b4b00:0)}});
+}
+function build(){
+  if(box)scene.remove(box);
+  box=new T.Group();scene.add(box);box.rotation.set(.55,-.6,0);
+  parts=[];stage=0;won=false;pressed=0;
+  mesh(B(3,3,3),wood,box);
+  // 黃銅包邊
+  for(const a of[-1.5,1.5])for(const b of[-1.5,1.5]){
+    mesh(B(3.1,.1,.1),brass,box,0,a,b);mesh(B(.1,3.1,.1),brass,box,a,0,b);mesh(B(.1,.1,3.1),brass,box,a,b,0);
+  }
+  const face=(rx,ry)=>{
+    const g=new T.Group();g.rotation.set(rx,ry,0);
+    g.position.set(0,0,1.5).applyEuler(g.rotation);box.add(g);
+    mesh(new T.TorusGeometry(1.2,.015,6,64),brass,g,0,0,.01);
+    for(const x of[-1.25,1.25])for(const y of[-1.25,1.25]){mesh(C(.07,.05),steel,g,x,y,.02);mesh(B(.1,.018,.02),dark,g,x,y,.05).rotation.z=x*y}
+    return g;
+  };
+  const front=face(0,0), right=face(0,Math.PI/2), back=face(0,Math.PI), left=face(0,-Math.PI/2), top=face(-Math.PI/2,0), bottom=face(Math.PI/2,0);
+  const part=(obj,data)=>{obj.userData=data;parts.push(obj);return obj};
+
+  // 1 插銷
+  lid=top;
+  mesh(C(.4,.08),dark,top,0,0,.04);
+  const pin=part(new T.Group(),{type:'pull',v:0,axis:new T.Vector3(0,0,1),base:new T.Vector3(0,0,.25),max:.8,need:0});
+  top.add(pin);mesh(C(.13,.6),steel,pin);mesh(C(.28,.18),brass,pin,0,0,.35);
+
+  // 2 滑蓋與暗格
+  code=[0,1,2].map(()=>1+Math.floor(Math.random()*9));
+  mesh(B(1.5,.8,.02),dark,front,0,0,.02);
+  const names=['甲','乙','丙'];
+  [`甲＋乙＝${code[0]+code[1]}`,`乙＋丙＝${code[1]+code[2]}`,`甲＋丙＝${code[0]+code[2]}`].forEach((t,i)=>label(t,1.3,.24,front,0,.25-i*.25,.04));
+  const plate=part(new T.Group(),{type:'pull',v:0,axis:new T.Vector3(1,0,0),base:new T.Vector3(0,0,.14),max:1.5,need:1});
+  front.add(plate);mesh(B(1.65,.95,.1),brass,plate);
+  for(const x of[-.3,0,.3])mesh(B(.07,.6,.06),wood,plate,x,0,.07);
+
+  // 3 轉輪
+  [-.7,0,.7].sort(()=>Math.random()-.5).forEach((x,i)=>{
+    label(names[i],.4,.4,right,x,.6,.04);
+    const d=part(new T.Group(),{type:'dial',i,n:0,need:2});d.position.set(x,0,.12);right.add(d);
+    mesh(C(.31,.22),brass,d);d.userData.text=label('0',.4,.4,d,0,0,.12);
+  });
+
+  // 4 連動三環
+  rings=[.95,.62,.3].map((r,i)=>{
+    const g=part(new T.Group(),{type:'ring',i,n:0,a:0,need:3});g.position.z=.1;left.add(g);
+    mesh(new T.TorusGeometry(r,.11,12,48),i%2?steel:brass,g);mesh(C(.07,.12),0xd0342c,g,0,r,.14);
+    return g;
+  });
+  do{rings.forEach(g=>g.userData.n=0);rings.forEach((g,i)=>{for(let k=Math.floor(Math.random()*8);k--;)turn(i)})}while(rings.some(g=>!(g.userData.n%8)));
+  rings.forEach(g=>g.userData.a=g.userData.n*Math.PI/4);
+  mesh(new T.ConeGeometry(.1,.18,3),steel,left,0,1.17,.08).rotation.z=Math.PI;
+
+  // 5 按鈕與順序
+  const syms=['▲','●','■','◆'];
+  order=[0,1,2,3].sort(()=>Math.random()-.5);
+  [[-.5,.5],[.5,.5],[-.5,-.5],[.5,-.5]].forEach(([x,y],i)=>{
+    const b=part(new T.Group(),{type:'button',i,down:0,need:4});b.position.set(x,y,.1);back.add(b);
+    mesh(C(.33,.2),brass,b);label(syms[i],.4,.4,b,0,0,.11);
+  });
+  const[p,q,r,z]=order.map(i=>syms[i]);
+  mesh(B(2.1,1.2,.02),dark,bottom,0,0,.02);
+  [`${z} 排在最後`,`${q} 緊接在 ${p} 之後`,`${r} 在 ${q} 之後`].sort(()=>Math.random()-.5).forEach((t,i)=>label(t,1.9,.32,bottom,0,.36-i*.36,.04));
+  cover=mesh(B(2.2,1.3,.08),brass,bottom,0,0,.1);
+
+  // 6 翻燈鎖
+  tiles=[];
+  for(let i=0;i<9;i++){
+    const t=part(new T.Group(),{type:'tile',i,on:true,need:5});t.position.set((i%3-1)*.72,(1-Math.floor(i/3))*.72,.07);t.visible=false;top.add(t);
+    t.userData.m=mesh(B(.62,.62,.1),brass,t);tiles.push(t);
+  }
+  do{for(let i=0;i<9;i++)if(Math.random()<.5)flip(i)}while(tiles.filter(t=>!t.userData.on).length<4);
+  gem=mesh(new T.OctahedronGeometry(.6),0x35d6c0,box,0,1,0);gem.visible=false;
+  say();
+}
+
+// 指標：滑鼠、觸控、手勢共用
+const ray=new T.Raycaster(), ndc=new T.Vector2();
+let held=null;
+function pick(x,y,fuzz){
+  box.updateMatrixWorld(true);
+  for(const[dx,dy]of fuzz?[[0,0],[22,0],[-22,0],[0,22],[0,-22]]:[[0,0]]){
+    ndc.set((x+dx)/innerWidth*2-1,1-(y+dy)/innerHeight*2);ray.setFromCamera(ndc,camera);
+    const hit=ray.intersectObject(box,true)[0];
+    for(let o=hit&&hit.object;o;o=o.parent)if(parts.includes(o)&&o.visible)return o;
+  }
+}
+const screen=v=>{v.project(camera);return{x:(v.x+1)/2*innerWidth,y:(1-v.y)/2*innerHeight}};
+function down(x,y,fuzz){
+  const o=pick(x,y,fuzz);held={o,x,y};
+  if(!o)return;
+  const u=o.userData;
+  if(stage<u.need){say('卡住了，要先解開前面的機關');held={x,y,locked:true};return}
+  if(u.type==='dial'&&stage===2){
+    u.n=(u.n+1)%10;u.text.set(String(u.n));
+    if(parts.filter(p=>p.userData.type==='dial').every(p=>p.userData.n===code[p.userData.i]))advance(3);
+  }
+  if(u.type==='ring'&&stage===3){
+    turn(u.i);
+    if(rings.every(g=>g.userData.n%8===0))advance(4);
+  }
+  if(u.type==='tile'&&stage===5&&!won){
+    flip(u.i);
+    if(tiles.every(t=>t.userData.on)){won=true;gem.visible=true;say()}
+  }
+  if(u.type==='button'&&stage===4){
+    u.down=1;
+    if(order[pressed]===u.i){if(++pressed===4){advance(5);tiles.forEach(t=>t.visible=true);parts[0].visible=false}}
+    else{pressed=0;say('順序錯了，重新按')}
+  }
+}
+function move(x,y){
+  if(!held||held.locked)return;
+  const dx=x-held.x,dy=y-held.y,o=held.o;held.x=x;held.y=y;
+  if(!o){
+    const q=new T.Quaternion().setFromEuler(new T.Euler(dy*.008,dx*.008,0));
+    box.quaternion.premultiply(q);return;
+  }
+  const u=o.userData;
+  if(u.type==='pull'&&stage===u.need){
+    const a=screen(o.getWorldPosition(new T.Vector3())), b=screen(o.parent.localToWorld(o.position.clone().add(u.axis)));
+    let ax=b.x-a.x,ay=b.y-a.y;
+    if(Math.hypot(ax,ay)<35){ax=0;ay=-90}
+    u.v=T.MathUtils.clamp(u.v+(dx*ax+dy*ay)/(ax*ax+ay*ay),0,u.max);
+    if(u.v>u.max*.92){u.v=u.max;advance(stage+1)}
+  }
+}
+function up(){held=null}
+const c=$('c');
+const pts=new Map();
+const two=()=>{const[a,b]=[...pts.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===1)down(e.clientX,e.clientY);else up()};
+c.onpointermove=e=>{
+  if(!pts.has(e.pointerId))return;
+  const old=pts.size>1&&two();pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(old){const n=two();view(n.d/old.d,n.x-old.x,n.y-old.y)}else move(e.clientX,e.clientY);
+};
+c.onpointerup=c.onpointercancel=e=>{pts.delete(e.pointerId);up()};
+c.onwheel=e=>view(e.deltaY<0?1.1:.9,0,0);
+$('zin').onclick=()=>view(1.2,0,0);$('zout').onclick=()=>view(1/1.2,0,0);
+$('home').onclick=()=>{zoom=1;panX=panY=0;aim()};
+$('help').onclick=()=>say(HINTS[won?6:stage]);
+
+// 手部追蹤：只追一隻手，畫簡單骨架
+let grip=null, fistFrames=0, stream=null, model=null, busy=false, lastTime=-1, lm=null, cur=null, pinching=false, seen=0;
+const BONES=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
 function onResults(r){
-  const v=$('#cam'),vw=v.videoWidth,vh=v.videoHeight,s=Math.max(W/vw,H/vh)*1.25,now=performance.now(),used=[];
-  (r.multiHandLandmarks||[]).slice(0,2).forEach(lm=>{
-    const palm=Math.hypot((lm[9].x-lm[0].x)*vw,(lm[9].y-lm[0].y)*vh)/vh;
-    const depth=THREE.MathUtils.clamp((.2-palm)*12,-2.5,2);
-    const pts=lm.map(q=>V((.5-q.x)*vw*s*(flip?-1:1),(.5-q.y)*vh*s,q.z*vw*s+depth));
-    const dist=i=>hands[i].on?hands[i].p[0].distanceTo(pts[0]):99;
-    const i=[0,1].filter(i=>!used.includes(i)).sort((a,b)=>dist(a)-dist(b))[0],h=hands[i];used.push(i);
-    pts.forEach((q,k)=>h.t[k].copy(q));
-    if(!h.on)h.p.forEach((q,k)=>q.copy(pts[k]));
-    h.on=true;h.seen=now;
-  });
+  const p=r.multiHandLandmarks&&r.multiHandLandmarks[0];
+  ctx.clearRect(0,0,hc.width,hc.height);
+  if(!p||!stream)return;
+  seen=performance.now();
+  const vw=video.videoWidth, vh=video.videoHeight, s=Math.max(innerWidth/vw,innerHeight/vh)*1.25;
+  lm=p.map(q=>({x:innerWidth/2-(q.x-.5)*vw*s,y:innerHeight/2+(q.y-.5)*vh*s}));
+  const d=(a,b)=>Math.hypot(lm[a].x-lm[b].x,lm[a].y-lm[b].y);
+  const ratio=d(4,8)/Math.max(d(0,9),d(5,17)*1.4,1);
+  const palm=d(0,9), fist=[8,12,16,20].every(i=>d(i,0)<d(i-2,0));
+  const now=!fist&&(pinching?ratio<.48:ratio<.27);
+  fistFrames=fist?fistFrames+1:0;
+  if(fistFrames>3){
+    if(grip)view(T.MathUtils.clamp(palm/grip.p,.94,1.06),lm[9].x-grip.x,lm[9].y-grip.y);
+    grip={p:grip?grip.p+(palm-grip.p)*.5:palm,x:lm[9].x,y:lm[9].y};
+  }else grip=null;
+  const tx=(lm[4].x+lm[8].x)/2, ty=(lm[4].y+lm[8].y)/2;
+  if(!cur)cur={x:tx,y:ty};
+  const k=Math.min(1,.25+Math.hypot(tx-cur.x,ty-cur.y)/60);   // 慢時穩、快時跟手
+  cur.x+=(tx-cur.x)*k;cur.y+=(ty-cur.y)*k;
+  if(now&&!pinching)down(cur.x,cur.y,true);else if(now)move(cur.x,cur.y);else if(pinching)up();
+  pinching=now;
+  ctx.strokeStyle='#8fe9ff';ctx.lineWidth=2;ctx.beginPath();
+  BONES.forEach(f=>f.forEach((i,j)=>j?ctx.lineTo(lm[i].x,lm[i].y):ctx.moveTo(lm[i].x,lm[i].y)));ctx.stroke();
+  ctx.beginPath();ctx.arc(cur.x,cur.y,pinching?8:16,0,7);ctx.strokeStyle=pinching?'#ffc857':'#fff';ctx.stroke();
 }
-
-let playing=false,score=0,life=5,clock=0,next=1,foes=[],shots=[],sparks=[];
-const hud=()=>$('#hud').innerHTML=`分數 ${score}<br>護盾 ${'●'.repeat(Math.max(0,life))}<br><small>${tip}</small>`;
-function shadow(c){return add(new THREE.Mesh(new THREE.CircleGeometry(.45,20).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial(glow(c,.16))))}
-function spawn(){
-  const coral=matte(0xd9604c,.6);coral.flatShading=true;
-  const m=add(new THREE.Mesh(new THREE.OctahedronGeometry(.72),coral));
-  m.add(new THREE.Mesh(new THREE.TorusGeometry(1.05,.025,8,64),brass));
-  m.position.set((Math.random()-.5)*W*.7,(Math.random()-.5)*H*.55,-34);
-  foes.push({m,s:shadow(0x3a2a22),v:9+Math.min(13,clock*.16)});
-}
-const drop=o=>{scene.remove(o.m);if(o.s)scene.remove(o.s)};
-function boom(at,c){for(let i=0;i<14;i++){const m=add(ball(.08,c));m.position.copy(at);sparks.push({m,v:V(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(12),t:.5})}}
-const THROW=7; // 甩出所需的最低手速
-let tip='';
-function fire(from,vel,r){
-  if(vel.length()<THROW){tip='能量散掉了：甩快一點再放開';boom(from,0xb59a6a);return}
-  tip='';
-  const m=add(ball(r,0xd9a441));m.position.copy(from);
-  m.add(new THREE.Mesh(new THREE.TorusGeometry(r*1.5,.02,8,64),brass));
-  // 方向由你甩的方向決定
-  const dir=V(vel.x*.025,vel.y*.025,-1).normalize();
-  shots.push({m,s:shadow(0x5a4320),dir,r,speed:18+Math.min(22,vel.length())});
-}
-function reset(){[...foes,...shots,...sparks].forEach(drop);foes=[];shots=[];sparks=[];score=0;life=5;clock=0;next=1;tip='';playing=true;hud()}
-
-function updateHand(h,dt,now){
-  if(h.on&&now-h.seen>250){
-    if(h.pinch&&playing&&h.peak.length()>=THROW)fire(h.mid,h.peak,h.orbR); // 甩太快追丟也算丟出
-    h.on=false;h.charge=0;h.pinch=false;h.hist=[];
+function track(){
+  if(!stream)return;
+  if(!busy&&video.currentTime!==lastTime&&video.readyState>=2){
+    busy=true;lastTime=video.currentTime;
+    model.send({image:video}).catch(()=>{}).finally(()=>busy=false);
   }
-  h.bones.visible=h.on;h.tips.forEach(m=>m.visible=h.on);
-  h.shield.visible=h.orb.visible=false;h.open=false;
-  if(!h.on)return;
-  const P=h.p;
-  P.forEach((q,i)=>q.lerp(h.t[i],Math.min(1,.35+q.distanceTo(h.t[i])*.5)));
-  // 記住最近 0.2 秒的最快手速，放開瞬間慢下來也沒關係
-  h.hist.push({t:now,p:P[9].clone()});while(h.hist.length>2&&now-h.hist[0].t>110)h.hist.shift();
-  const old=h.hist[0],v=P[9].clone().sub(old.p).divideScalar(Math.max(.03,(now-old.t)/1000));v.z=Math.min(0,v.z);
-  if(v.length()>h.peak.length()||now-h.peakT>220){h.peak.copy(v);h.peakT=now}
-  h.bones.children.forEach((m,i)=>{const a=P[BONES[i*2]],d=P[BONES[i*2+1]].clone().sub(a),l=d.length();
-    m.position.copy(a).addScaledVector(d,.5);m.scale.set(1,l,1);m.quaternion.setFromUnitVectors(up,d.divideScalar(l||1))});
-  h.tips.forEach((m,i)=>m.position.copy(P[i]));
-  const size=P[0].distanceTo(P[9])||1,d=P[4].distanceTo(P[8])/size;
-  const spread=[12,16,20].reduce((s,i)=>s+P[i].distanceTo(P[0]),0)/3/size;
-  const was=h.pinch;h.pinch=was?d<.55:d<.3;
-  h.mid.copy(P[4]).lerp(P[8],.5);
-  if(h.pinch){
-    if(!was){h.charge=0;h.peak.set(0,0,0)}
-    h.charge+=dt;h.orbR=.25+Math.min(h.charge,1.5)*.4;
-    h.orb.visible=true;h.orb.position.copy(h.mid);h.orb.scale.setScalar(h.orbR/.32*(1+.08*Math.sin(now*.03)));
-  }else{
-    if(was&&h.charge>.15&&playing)fire(h.mid,h.peak,h.orbR);
-    h.charge=0;
-    h.open=d>.6&&spread>1.55;
-    if(h.open){h.shield.visible=true;h.shield.position.copy(P[9])}
-  }
+  requestAnimationFrame(track);
 }
-// 雙手都捏住：兩手拉開能量球變大
-function merge(){
-  const [a,b]=hands;
-  if(!(a.on&&b.on&&a.pinch&&b.pinch))return;
-  const r=THREE.MathUtils.clamp(a.mid.distanceTo(b.mid)*.22,.4,1.7);
-  a.orbR=b.orbR=r;b.orb.visible=false;
-  a.orb.position.copy(a.mid).lerp(b.mid,.5);a.orb.scale.setScalar(r/.32);
-}
-
-let prev=performance.now();
-function loop(now){
-  requestAnimationFrame(loop);
-  const dt=Math.min(.05,(now-prev)/1000);prev=now;
-  const both=hands.every(h=>h.pinch),r=hands[0].orbR,at=hands[0].orb.position.clone();
-  const n=shots.length;
-  hands.forEach(h=>updateHand(h,dt,now));
-  // 合體球只發射一顆
-  if(both&&hands.some(h=>!h.pinch)){
-    while(shots.length>n)drop(shots.pop());
-    const p=hands.reduce((q,h)=>h.peak.length()>q.length()?h.peak:q,V());fire(at,p,r);
-    hands.forEach(h=>{h.pinch=false;h.charge=0;h.hist=[]});
-  }
-  merge();
-  if(playing){
-    clock+=dt;next-=dt;
-    if(next<=0){spawn();next=Math.max(.55,1.7-clock*.018)}
-  }
-  foes=foes.filter(f=>{
-    if(!playing)return true;
-    const p=f.m.position;p.z+=f.v*dt;
-    // 張開手掌快速揮動：推開敵人
-    hands.forEach(h=>{if(h.open&&h.peak.length()>9&&Math.hypot(h.p[9].x-p.x,h.p[9].y-p.y)<2.2&&p.z>-10){f.push=h.peak.clone().multiplyScalar(.5);f.push.z=-14}});
-    if(f.push){p.addScaledVector(f.push,dt);f.push.multiplyScalar(.94)}f.m.rotation.x+=dt*2;f.m.rotation.y+=dt*3;
-    f.s.position.set(p.x,-H/2+.05,p.z);
-    if(p.z<0)return true;
-    const blocked=hands.some(h=>h.open&&Math.hypot(h.p[9].x-p.x,h.p[9].y-p.y)<1.9);
-    if(blocked){score++;boom(p,0x4f8270)}else{life--;document.body.animate([{filter:'sepia(.6) hue-rotate(-30deg) saturate(2)'},{filter:'none'}],350);boom(p,0xd9604c);navigator.vibrate&&navigator.vibrate(120)}
-    drop(f);hud();return false;
-  });
-  shots=shots.filter(s=>{
-    const p=s.m.position;
-    // 只有丟得接近時才微微吸向敵人
-    let best=null,bd=2.2;
-    foes.forEach(f=>{const q=f.m.position,l=Math.hypot(q.x-p.x,q.y-p.y);if(q.z<p.z&&l<bd){bd=l;best=f}});
-    if(best)s.dir.lerp(best.m.position.clone().sub(p).normalize(),Math.min(1,dt*3)).normalize();
-    p.addScaledVector(s.dir,s.speed*dt);s.m.rotation.x+=dt*9;s.m.rotation.y+=dt*7;
-    s.s.position.set(p.x,-H/2+.05,p.z);
-    const hit=foes.find(f=>f.m.position.distanceTo(p)<.9+s.r);
-    if(hit){score++;hud();boom(hit.m.position,0xd9604c);drop(hit);foes.splice(foes.indexOf(hit),1)}
-    const gone=p.z<-36||(hit&&s.r<.65); // 大球可以貫穿
-    if(gone){drop(s);return false}
-    return true;
-  });
-  sparks=sparks.filter(k=>{k.t-=dt;k.m.position.addScaledVector(k.v,dt);k.m.scale.setScalar(Math.max(.01,k.t*2));if(k.t>0)return true;drop(k);return false});
-  if(playing&&life<=0){playing=false;$('#msg').innerHTML=`守住了 ${score} 分`;$('#go').textContent=camOn?'再玩一次':'用手玩';$('#start').style.display='flex'}
-  if(playing)hud();
-  renderer.render(scene,cam);
-}
-requestAnimationFrame(loop);
-
-$('#gl').onpointerdown=e=>{if(playing)fire(V((e.clientX/innerWidth-.5)*W,(.5-e.clientY/innerHeight)*H,0),V(0,0,-15),.45)};
-let camOn=false;
-function begin(){$('#start').style.display='none';reset()}
-$('#touch').onclick=()=>begin();
-$('#go').onclick=async()=>{
-  if(camOn){begin();return}
-  const msg=$('#msg'),v=$('#cam');$('#go').disabled=true;
+$('cam').onclick=async()=>{
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;ctx.clearRect(0,0,hc.width,hc.height);pinching=false;up();$('cam').textContent='啟動鏡頭';return}
+  $('cam').disabled=true;say('鏡頭載入中…');
   try{
-    msg.textContent='鏡頭連結中…';
-    v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}}});
-    await v.play();
-    const hs=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});
-    hs.setOptions({maxNumHands:2,modelComplexity:0,minDetectionConfidence:.6,minTrackingConfidence:.5});
-    hs.onResults(onResults);await hs.initialize();
-    const pump=async()=>{if(v.readyState>1)await hs.send({image:v});requestAnimationFrame(pump)};pump();
-    camOn=true;begin();
-  }catch(e){msg.textContent='鏡頭沒有啟動。請用 https 網址開啟並允許相機。'}
-  $('#go').disabled=false;
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},height:{ideal:360}}});
+    video.srcObject=stream;await video.play();
+    if(!model){
+      const m=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});
+      m.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:.6,minTrackingConfidence:.5});
+      m.onResults(onResults);await m.initialize();model=m;
+    }
+    $('cam').textContent='停止鏡頭';say();track();
+  }catch(e){
+    if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;say('鏡頭啟動失敗，請允許相機權限；也可以直接用手指操作');
+  }
+  $('cam').disabled=false;
 };
-$('#swap').onclick=()=>flip=!flip;
-$('#eye').onclick=e=>{const v=$('#cam'),hide=v.style.opacity!=='0';v.style.opacity=hide?'0':'';e.target.textContent=hide?'顯示鏡頭畫面':'隱藏鏡頭畫面'};
-$('#full').onclick=()=>{
-  const el=document.documentElement,req=el.requestFullscreen||el.webkitRequestFullscreen;
+$('again').onclick=()=>{held=null;build()};
+
+const bar=document.querySelector('.bar'), root=document.documentElement;
+$('menu').onclick=()=>bar.hidden=!bar.hidden;
+bar.addEventListener('click',()=>bar.hidden=true);
+$('full').onclick=()=>{
   if(document.fullscreenElement||document.webkitFullscreenElement)(document.exitFullscreen||document.webkitExitFullscreen).call(document);
-  else if(req)req.call(el);
-  else $('#hud').textContent='這個瀏覽器不支援，請用「加入主畫面」開啟';
+  else{const f=root.requestFullscreen||root.webkitRequestFullscreen;
+    if(f)f.call(root);else say('此瀏覽器不支援全螢幕，iPhone 請用「加入主畫面」開啟');}
 };
+build();
+(function loop(t){
+  requestAnimationFrame(loop);
+  if(pinching&&performance.now()-seen>300){pinching=false;up();cur=null;ctx.clearRect(0,0,hc.width,hc.height)}
+  parts.forEach(o=>{
+    const u=o.userData;
+    if(u.type==='pull')o.position.copy(u.base).addScaledVector(u.axis,u.v);
+    if(u.type==='ring'){u.a+=(u.n*Math.PI/4-u.a)*.2;o.rotation.z=-u.a}
+    if(u.type==='button'){u.down*=.88;o.position.z=.1-u.down*.08}
+  });
+  if(stage>=4)cover.position.x+=(2.4-cover.position.x)*.08;
+  if(won){
+    lid.position.y+=(3-lid.position.y)*.04;
+    gem.position.y+=(2.2-gem.position.y)*.03;gem.rotation.y+=.02;
+  }
+  renderer.render(scene,camera);
+})();
 </script>
 </body>
 </html>
